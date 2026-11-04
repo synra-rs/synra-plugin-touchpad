@@ -1,7 +1,7 @@
 {
   "$schema": "https://synra-app.dev/schema/manifest/v1.json",
   "id": "@synra-plugin/touchpad",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "title": "Synra Touchpad",
   "description": "Phone touchpad for an explicitly authorized desktop.",
   "publisher": {
@@ -15,8 +15,16 @@
   "runtime": {
     "headless": {
       "artifact": "plugin.wasm",
-      "stateful": false
-    }
+      "stateful": true
+    },
+    "ui": { "artifact": "ui.zip", "entry": "index.html" }
   },
-  "capabilities": []
+  "capabilities": [
+    { "cap": "device:list", "reason": "显示已配对的电脑，由你选择要控制的设备。" },
+    { "cap": "device:input", "reason": "从手机发起并保持经过电脑端逐次同意的触摸板会话。" },
+    { "cap": "device:send:*", "reason": "向你明确选择的已配对电脑发送输入，不会自动选择目标。" },
+    { "cap": "platform:control-pointer", "reason": "仅电脑端使用：允许本插件在你同意本次控制后移动、点击、滚动和拖拽鼠标。" },
+    { "cap": "action:declare:touchpad", "reason": "让触摸板页面调用本插件的手势识别和输入会话逻辑。" }
+  ],
+  "actions": [{ "name": "touchpad", "description": "Recognize gestures and manage an explicitly approved pointer session." }]
 }

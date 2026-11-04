@@ -1,57 +1,78 @@
-//! A minimal headless plugin. All host capabilities must be declared and granted before use.
+//! Stateful gesture actions; only Wasm can call the gated input-session host import.
+use crate::controller::Touchpad;
+use serde_json::Value;
+use std::sync::{Mutex, OnceLock};
+use synra_plugin_sdk::{Error, Outcome, exports, host};
 
-#![forbid(unsafe_code)]
-
-use synra_plugin_sdk::{Error, Outcome, exports};
-
+static CONTROLLER: OnceLock<Mutex<Touchpad>> = OnceLock::new();
 struct Plugin;
+
+fn channel(request: Value) -> Result<Value, String> {
+    match host::input_session(&request.to_string()) {
+        Outcome::Ok(json) => serde_json::from_str(&json).map_err(|error| error.to_string()),
+        Outcome::Err(error) => Err(format!("{}: {}", error.code, error.message)),
+    }
+}
+
+fn failed(message: String) -> Outcome {
+    Outcome::Err(Error {
+        code: "inputFailed".to_owned(),
+        message,
+        details: None,
+    })
+}
 
 impl exports::synra::plugin::lifecycle::Guest for Plugin {
     fn activate(_config_json: String) -> Outcome {
+        CONTROLLER.get_or_init(|| Mutex::new(Touchpad::default()));
+        host::action_declare(
+            "touchpad",
+            r#"{"type":"object","properties":{"op":{"type":"string"}},"required":["op"]}"#,
+        )
+    }
+    fn deactivate() {
+        if let Some(controller) = CONTROLLER.get()
+            && let Ok(mut controller) = controller.lock()
+        {
+            controller.disconnect(&mut channel);
+        }
+    }
+    fn migrate(_from: String, _to: String) -> Outcome {
         Outcome::Ok(String::new())
     }
-
-    fn deactivate() {}
-
-    fn migrate(_from_version: String, _to_version: String) -> Outcome {
+    fn on_tick(_tick: String) -> Outcome {
         Outcome::Ok(String::new())
     }
-
-    fn on_tick(_tick_json: String) -> Outcome {
-        Outcome::Ok(String::new())
-    }
-
-    fn on_event(_event_json: String) -> Outcome {
-        Outcome::Err(Error {
-            code: "notImplemented".to_owned(),
-            message: "this plugin declares no event handlers".to_owned(),
-            details: None,
-        })
+    fn on_event(_event: String) -> Outcome {
+        failed("no event handler".to_owned())
     }
 }
 
 impl exports::synra::plugin::share::Guest for Plugin {
-    fn can_handle(_item_json: String) -> String {
+    fn can_handle(_item: String) -> String {
         r#"{"handled":false}"#.to_owned()
     }
-
-    fn execute(_action: String, _args_json: String) -> Outcome {
-        refused()
+    fn execute(_action: String, _args: String) -> Outcome {
+        failed("no share action".to_owned())
     }
 }
 
 impl exports::synra::plugin::actions::Guest for Plugin {
-    fn invoke(_name: String, _args_json: String) -> Outcome {
-        refused()
+    fn invoke(name: String, args: String) -> Outcome {
+        if name != "touchpad" {
+            return failed("unknown action".to_owned());
+        }
+        let controller = CONTROLLER
+            .get_or_init(|| Mutex::new(Touchpad::default()))
+            .lock();
+        let Ok(mut controller) = controller else {
+            return failed("controller state is unavailable".to_owned());
+        };
+        match controller.invoke(&args, channel) {
+            Ok(value) => Outcome::Ok(value.to_string()),
+            Err(reason) => failed(reason),
+        }
     }
-}
-
-fn refused() -> Outcome {
-    Outcome::Err(Error {
-        code: "actionNotFound".to_owned(),
-        message: "this plugin has not implemented an action".to_owned(),
-        details: None,
-    })
 }
 
 synra_plugin_sdk::export!(Plugin);

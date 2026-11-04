@@ -52,7 +52,8 @@ pub struct Contact {
 }
 
 /// An ordered intention for the future authenticated input session.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Command {
     /// Relative cursor displacement in CSS pixels, before host sensitivity scaling.
     Move { dx: f64, dy: f64 },

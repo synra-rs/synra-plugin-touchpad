@@ -2,26 +2,37 @@
 
 Phone touchpad plugin for Synra, with the identity `@synra-plugin/touchpad`.
 
-This independent repository contains a Rust headless plugin scaffold and a pure gesture
-recognizer in `src/gestures/`. The recognizer covers single-finger cursor movement, two-finger
-scrolling, a left tap, a right two-finger tap, and double-tap hold to drag.
+The mobile Vue page sends complete contact snapshots to the stateful Rust/Wasm action.
+The Rust recognizer produces relative movement, scrolling, left clicks, right two-finger
+taps and double-tap hold to drag. The host carries these intentions over the existing peer
+link to a separately approved, leased native pointer session. Windows is the first receiving
+backend; unsupported computers refuse the request explicitly.
 
-Recognition produces ordered intentions, not native mouse input. The Wasm guest currently
-exports the lifecycle and refuses all actions; the recognizer is not yet connected to the
-guest, phone UI, authenticated input sessions or a desktop input backend. No phone-to-PC
-control is claimed by these tests.
+Install the updated host and Touchpad 0.2 on both devices. Pair them, approve the plugin's
+listed permissions and enable it. On the phone, choose the computer and connect. The computer
+must allow **this session** before the touch surface becomes active. Pairing, installing or
+granting the plugin never automatically approves remote control. The receiving host always
+offers Stop; cancellation, backgrounding, disconnection and revoked grants end control.
+
+Android hosts provide a native “返回 Synra” bar and system Back outside the plugin document.
+The plugin does not replace or copy the host's navigation or permission dialogs.
 
 ## Development
 
-Rust is pinned in `rust-toolchain.toml`. SDK and author CLI use core revision
-`e0c5481494b409af6fdbbdec9f78786ae4ee0612`, with a committed Cargo.lock.
+Rust is pinned in `rust-toolchain.toml`. The SDK Git revision in Cargo.toml and author CLI
+revision in `.github/workflows/checks.yml` must agree, with a committed Cargo.lock. Check out
+that same core revision in the sibling `synra-rust-core` directory before installing its CLI.
 
 ```sh
 cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
-cargo install synra-plugin-cli --git https://github.com/synra-rs/synra-core.git --rev e0c5481494b409af6fdbbdec9f78786ae4ee0612 --locked
+cargo install --path ../synra-rust-core/tools/synra-plugin-cli --locked
+pnpm install --frozen-lockfile
+pnpm run lint
+pnpm run check
+pnpm test
 synra-plugin build
 synra-plugin verify --dir dist
 git diff --exit-code -- Cargo.lock
@@ -47,15 +58,19 @@ without releasing or publishing packages.
   permission revocation and plugin stop/update. This is an intention; receiver-side button
   release and lease expiry must work independently of the controller.
 
-## Remaining integration
+## Input boundary and verification
 
-Build the Vue touch surface and a headless bridge, then connect the authenticated session
-to shared native host input. Bind peer, target, full plugin id, session, grant generation and
-sequence number. Require explicit PC approval; reject replay, expired sessions and revoked grants.
+`device:input` gates the headless host import; the host also checks the concrete `device:send`
+target. `platform:control-pointer` is separate receiver authority declared in the WIT contract.
+Every packet binds the Hello peer, full plugin identity, session, grant generation and strict
+sequence. A bounded queue sums relative deltas without crossing a button boundary. The sender
+runs at most 60 Hz, sends 250 ms heartbeats and renews a short visible-page lease; the receiver
+releases its owned buttons on exit and after 1 s without valid input. It never retries clicks.
 
-Start with a bounded 60 Hz input stream, accumulating relative deltas without crossing button
-boundaries. Use 250 ms heartbeats and a 1 s receiver lease, with immediate disconnect/revocation
-cleanup. Queue overflow or injection failure ends the session rather than retrying clicks.
+Native gesture/controller tests, Vue tests and `synra-plugin verify` exercise different layers.
+The app's opt-in `touchpad-plugin-tests` gate installs the actual `.synra` package, activates
+Wasm, invokes the production UI RPC, obtains host consent and drives both ends over TCP.
+Its ordinary pointer adapter records effects; that is not proof of physical mouse injection.
 
 Validate all five gestures on an actual phone and computer, including disconnect and cancel
 while dragging. Record platform/network/load and sample-to-execution-ack RTT percentiles using
