@@ -107,6 +107,9 @@ onScopeDispose(targets.dispose)
         <p v-if="host && !targets.pending.value && !targets.devices.value.length && !targets.error.value" class="muted">
           还没有已配对的电脑，请返回 Synra 设备页配对。
         </p>
+        <p v-else-if="!targets.pending.value && targets.devices.value.length && !targets.devices.value.some(computer => computer.online)" class="muted" role="status">
+          已配对的电脑都离线。请在电脑上打开 Synra，确认设备在同一网络，再刷新。
+        </p>
       </section>
 
       <div class="touchpad" :class="{ disabled: !active, touching: surface.count.value > 0 }" role="application" aria-label="触摸板区域" aria-describedby="gestures" :aria-disabled="!active" tabindex="0" @pointerdown="surface.start" @pointermove="surface.move" @pointerup="surface.end" @pointercancel="surface.cancelled" @lostpointercapture="surface.cancelled">

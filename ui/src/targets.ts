@@ -50,9 +50,17 @@ export function useComputers(host: TouchpadHost | undefined) {
           selectedId.value = ''
       }
     }
-    catch {
-      if (ticket === revision)
-        error.value = '无法读取电脑列表，请在 Synra 检查设备列表权限。'
+    catch (reason: unknown) {
+      if (ticket !== revision)
+        return
+      devices.value = []
+      selectedId.value = ''
+      if (reason instanceof Error && reason.message === 'timeout')
+        error.value = '读取电脑列表超时，请刷新重试。'
+      else if (reason && typeof reason === 'object' && 'code' in reason && reason.code === 'capability_denied')
+        error.value = '请在 Synra 的插件权限中允许读取设备列表，再返回这里刷新。'
+      else
+        error.value = '无法读取电脑列表，请刷新重试。'
     }
     finally {
       clearTimeout(timer)
