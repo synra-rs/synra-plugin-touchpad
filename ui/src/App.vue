@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { TouchpadHost } from './host'
+import { UiButton, UiDevicePicker, UiFeedback, UiPage, UiSection } from '@synra/theme/vue'
 import { computed, onMounted, onScopeDispose, watch } from 'vue'
 import { windowHost } from './host'
 import { useSession } from './session'
@@ -11,121 +12,124 @@ const host = props.host ?? windowHost()
 const desktop = host?.env.hostKind() === 'desktop'
 const receiverAllowed = host?.env.can('platform:control-pointer') ?? false
 const receiverSupported = host?.env.platform() === 'windows'
-const targets = useComputers(host)
-const session = useSession(host)
-const active = computed(() => session.state.value.phase === 'active')
-const waiting = computed(() => session.state.value.phase === 'pending')
-const surface = useSurface(() => active.value, session.frame, session.cancelGesture)
-const selected = targets.selected
-const stateLabel = computed(() => active.value ? '已连接' : waiting.value ? '等待电脑允许' : '未连接')
+const { devices, selected, selectedId, pending: targetsPending, error: targetsError, refresh, dispose } = useComputers(host)
+const { state, error: sessionError, pending, connect, disconnect, frame, cancelGesture } = useSession(host)
+const active = computed(() => state.value.phase === 'active')
+const waiting = computed(() => state.value.phase === 'pending')
+const connectedOrPending = computed(() => active.value || waiting.value || pending.value)
+const surface = useSurface(() => active.value, frame, cancelGesture)
+const stateLabel = computed(() => active.value ? '已连接' : waiting.value ? '等待电脑允许' : pending.value ? '正在发起连接' : '未连接')
+const unavailable = computed(() => {
+  if (targetsPending.value)
+    return ''
+  if (!devices.value.length)
+    return '请在 Synra 的设备页配对电脑，再返回这里刷新。'
+  if (!devices.value.some(computer => computer.online))
+    return '已配对的电脑都离线。请在电脑上打开 Synra，确认设备在同一网络，再刷新。'
+  return ''
+})
 
-watch(targets.selectedId, () => {
+function toggleConnection() {
+  if (connectedOrPending.value)
+    disconnect()
+  else if (selected.value?.online)
+    void connect(selected.value.deviceId)
+}
+
+watch(selectedId, () => {
   surface.clear()
-  session.disconnect()
+  if (connectedOrPending.value)
+    disconnect()
 })
 watch(active, (value) => {
   if (!value)
     surface.clear()
 })
 onMounted(() => {
-  document.documentElement.dataset.theme = host?.env.darkMode() ? 'dark' : 'light'
+  if (host)
+    document.documentElement.dataset.theme = host.env.darkMode() ? 'dark' : 'light'
   if (!desktop)
-    void targets.refresh()
+    void refresh()
 })
-onScopeDispose(targets.dispose)
+onScopeDispose(dispose)
 </script>
 
 <template>
-  <main :class="{ receiver: desktop }">
-    <header class="heading">
-      <div>
-        <p class="eyebrow">
-          SYNRA TOUCHPAD
-        </p><h1>触摸板</h1>
-      </div>
-      <span v-if="!desktop" class="status" :class="{ connected: active }" role="status">{{ stateLabel }}</span>
-    </header>
-
-    <section v-if="desktop" class="receiver-panel" aria-labelledby="receiver-title">
-      <span class="receiver-icon" aria-hidden="true">↖</span>
-      <h2 id="receiver-title">
-        {{ receiverSupported ? '电脑接收端' : '暂不支持接收控制' }}
-      </h2>
-      <p v-if="receiverSupported">
-        在手机上打开触摸板，选择这台电脑并发起控制。收到请求后，在 Synra 中允许本次控制。
+  <UiPage title="触摸板" class="touchpad-page">
+    <UiSection v-if="desktop" :title="receiverSupported ? '电脑接收端' : '此电脑暂不支持接收控制'">
+      <p v-if="receiverSupported" class="receiver-copy">
+        在手机上打开触摸板并选择这台电脑。收到请求后，在 Synra 中允许本次控制。
       </p>
-      <p v-else>
-        当前版本支持控制 Windows 电脑，请在手机上选择一台 Windows 电脑。
+      <p v-else class="receiver-copy">
+        请在手机上选择一台 Windows 电脑。
       </p>
-      <p v-if="receiverSupported && !receiverAllowed" class="notice" role="status">
+      <UiFeedback v-if="receiverSupported && !receiverAllowed" tone="warning">
         请先在此插件的权限中允许鼠标控制。
+      </UiFeedback>
+      <p v-if="receiverSupported" class="receiver-copy">
+        你可以在 Synra 中随时停止控制。断开时会自动松开鼠标按键。
       </p>
-      <p v-if="receiverSupported" class="muted">
-        控制期间可在 Synra 主界面随时停止；断连会自动松开鼠标按键。
-      </p>
-    </section>
+    </UiSection>
 
     <template v-else>
-      <section class="connection" aria-label="连接电脑">
-        <div class="target-row">
-          <label for="computer">电脑</label>
-          <select id="computer" v-model="targets.selectedId.value" :disabled="!host || active || waiting || targets.pending.value">
-            <option value="">
-              {{ targets.pending.value ? '正在读取…' : '选择电脑' }}
-            </option>
-            <option v-for="computer in targets.devices.value" :key="computer.deviceId" :value="computer.deviceId" :disabled="!computer.online">
-              {{ computer.displayName }}{{ computer.online ? '' : ' · 离线' }}
-            </option>
-          </select>
-          <button type="button" class="quiet" :disabled="!host || active || waiting || targets.pending.value" @click="targets.refresh">
-            刷新
-          </button>
-        </div>
+      <UiSection class="touchpad-connection">
+        <UiDevicePicker id="computer" v-model="selectedId" :devices="devices" :busy="targetsPending" :disabled="!host || connectedOrPending" @refresh="refresh" />
         <div class="connection-row">
-          <p v-if="active" role="status">
-            正在控制 <strong>{{ selected?.displayName }}</strong>
-          </p>
-          <p v-else-if="waiting" role="status">
-            请在 <strong>{{ selected?.displayName }}</strong> 允许本次控制。
-          </p>
-          <p v-else class="muted">
-            选择已配对的电脑后连接。
-          </p>
-          <button v-if="active || waiting" type="button" class="quiet" @click="session.disconnect">
-            {{ waiting ? '取消' : '断开' }}
-          </button>
-          <button v-else type="button" :disabled="!host || !selected?.online || session.pending.value" @click="session.connect(selected!.deviceId)">
-            连接
-          </button>
+          <div class="connection-state" role="status">
+            <p class="connection-label" :class="{ connected: active }">
+              {{ stateLabel }}
+            </p>
+            <p v-if="waiting" class="connection-hint">
+              请在 {{ selected?.displayName }} 允许本次控制。
+            </p>
+            <p v-else-if="active" class="connection-hint">
+              正在控制 {{ selected?.displayName }}
+            </p>
+          </div>
+          <UiButton
+            :variant="connectedOrPending ? 'default' : 'primary'"
+            :disabled="!connectedOrPending && (!host || !selected?.online || targetsPending)"
+            @click="toggleConnection"
+          >
+            {{ active ? '断开' : connectedOrPending ? '取消' : '连接' }}
+          </UiButton>
         </div>
-        <p v-if="!host" class="notice" role="status">
-          请从 Synra 打开此插件。
-        </p>
-        <p v-if="targets.error.value || session.error.value" class="notice" role="alert">
-          {{ targets.error.value || session.error.value }}
-        </p>
-        <p v-if="host && !targets.pending.value && !targets.devices.value.length && !targets.error.value" class="muted">
-          还没有已配对的电脑，请返回 Synra 设备页配对。
-        </p>
-        <p v-else-if="!targets.pending.value && targets.devices.value.length && !targets.devices.value.some(computer => computer.online)" class="muted" role="status">
-          已配对的电脑都离线。请在电脑上打开 Synra，确认设备在同一网络，再刷新。
-        </p>
+        <UiFeedback v-if="!host" tone="warning">
+          请在 Synra 中打开此插件。
+        </UiFeedback>
+        <UiFeedback v-else-if="targetsError || sessionError" tone="error" announce="assertive">
+          {{ targetsError || sessionError }}
+        </UiFeedback>
+        <UiFeedback v-else-if="unavailable" announce="polite">
+          {{ unavailable }}
+        </UiFeedback>
+      </UiSection>
+
+      <section
+        class="touchpad"
+        :class="{ ready: active, touching: surface.count.value > 0 }"
+        aria-label="触摸板区域"
+        :aria-disabled="!active"
+        @pointerdown="surface.start"
+        @pointermove="surface.move"
+        @pointerup="surface.end"
+        @pointercancel="surface.cancelled"
+        @lostpointercapture="surface.cancelled"
+      >
+        <span class="touchpad-mark" aria-hidden="true"><span v-for="mark in 4" :key="mark" /></span>
+        <p>{{ active ? '在此滑动或轻点' : '连接后即可使用触摸板' }}</p>
       </section>
 
-      <div class="touchpad" :class="{ disabled: !active, touching: surface.count.value > 0 }" role="application" aria-label="触摸板区域" aria-describedby="gestures" :aria-disabled="!active" tabindex="0" @pointerdown="surface.start" @pointermove="surface.move" @pointerup="surface.end" @pointercancel="surface.cancelled" @lostpointercapture="surface.cancelled">
-        <span class="pad-mark" aria-hidden="true">↖</span>
-        <span>{{ active ? '在此滑动' : '连接后即可使用触摸板' }}</span>
-      </div>
-
-      <ul id="gestures" class="gestures" aria-label="手势说明">
-        <li><span>单指滑动</span>移动指针</li>
-        <li><span>单指轻点</span>鼠标左键</li>
-        <li><span>双指滑动</span>滚动页面</li>
-        <li><span>双指轻点</span>鼠标右键</li>
-        <li class="wide">
-          <span>双击后按住</span>拖拽，抬手松开
-        </li>
-      </ul>
+      <details class="touchpad-guide">
+        <summary>触摸板手势</summary>
+        <ul id="gestures" class="gestures">
+          <li><strong>单指滑动</strong>移动指针</li>
+          <li><strong>单指轻点</strong>鼠标左键</li>
+          <li><strong>双指滑动</strong>滚动页面</li>
+          <li><strong>双指轻点</strong>鼠标右键</li>
+          <li><strong>双击后按住</strong>拖拽，抬手松开</li>
+        </ul>
+      </details>
     </template>
-  </main>
+  </UiPage>
 </template>

@@ -23,7 +23,7 @@ export function useSurface(active: () => boolean, send: (frame: Frame) => void, 
     raf = requestAnimationFrame(tick)
   }
   function start(event: PointerEvent) {
-    if (!active())
+    if (!active() || contacts.size >= 2 || (event.pointerType !== 'touch' && event.button !== 0))
       return
     event.preventDefault()
     contacts.set(event.pointerId, { id: event.pointerId, x: event.clientX, y: event.clientY })

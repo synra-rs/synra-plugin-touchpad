@@ -15,14 +15,28 @@ env:
 jobs:
   check:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plugin
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: plugin
+      - name: Check out the Synra theme
+        uses: actions/checkout@v4
+        with:
+          repository: synra-rs/synra-js
+          ref: 65b658f09c164c8336dcfce8f450d14d9be53a08
+          path: synra-js
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
       - uses: pnpm/action-setup@v4
         with:
           version: 12.14.0
+          package_json_file: plugin/package.json
+      - run: pnpm --dir ../synra-js install --frozen-lockfile
+      - run: pnpm --dir ../synra-js --filter @synra/theme build
       - run: pnpm install --frozen-lockfile
       - run: pnpm run lint
       - run: pnpm run check
@@ -30,6 +44,8 @@ jobs:
       - name: Install pinned Rust toolchain
         run: rustup toolchain install --no-self-update
       - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: plugin -> target
       - name: Check SDK and CLI revision alignment
         run: |
           sdk_source=$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[].dependencies[] | select(.name == "synra-plugin-sdk") | .source')

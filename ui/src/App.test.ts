@@ -14,7 +14,7 @@ afterEach(() => {
 it('offers an explicit computer selection, disabled pad and the five real gestures', async () => {
   wrapper = mount(App, { attachTo: document.body, props: { host: hostWith(async () => ({ phase: 'pending', session: 'owned' })) } })
   await flushPromises()
-  expect(wrapper.get('[role="application"]').attributes('aria-disabled')).toBe('true')
+  expect(wrapper.get('[aria-label="触摸板区域"]').attributes('aria-disabled')).toBe('true')
   expect(wrapper.get('select').element.value).toBe('')
   expect(wrapper.findAll('#gestures li')).toHaveLength(5)
   await wrapper.get('select').setValue(computer.deviceId)
@@ -22,7 +22,7 @@ it('offers an explicit computer selection, disabled pad and the five real gestur
   await wrapper.findAll('button').find(button => button.text() === '连接')!.trigger('click')
   await flushPromises()
   expect(wrapper.text()).toContain('等待电脑允许')
-  expect(wrapper.get('[role="application"]').attributes('aria-disabled')).toBe('true')
+  expect(wrapper.get('[aria-label="触摸板区域"]').attributes('aria-disabled')).toBe('true')
   await wrapper.findAll('button').find(button => button.text() === '取消')!.trigger('click')
   await flushPromises()
   expect(wrapper.text()).toContain('未连接')
@@ -36,7 +36,7 @@ it('shows desktop receiver instructions and no pretend local touch surface', asy
   wrapper = mount(App, { attachTo: document.body, props: { host } })
   expect(wrapper.text()).toContain('电脑接收端')
   expect(wrapper.text()).toContain('请先在此插件的权限中允许鼠标控制')
-  expect(wrapper.find('[role="application"]').exists()).toBe(false)
+  expect(wrapper.find('[aria-label="触摸板区域"]').exists()).toBe(false)
 })
 
 it('recognizes desktop kind and rejects duplicated or malformed target identities', () => {
