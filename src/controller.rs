@@ -96,7 +96,7 @@ impl Touchpad {
                     })
                     .collect();
                 let step = self.recognizer.update(now_ms, &contacts);
-                let state = if step.commands.is_empty() {
+                let mut state = if step.commands.is_empty() {
                     self.status(&mut channel)?
                 } else {
                     self.send(json!(step.commands), sample_id, &mut channel)?
@@ -104,6 +104,11 @@ impl Touchpad {
                 if let Some(refusal) = step.refusal {
                     self.disconnect(&mut channel);
                     return Err(format!("touch gesture refused: {refusal:?}"));
+                }
+                if let Some(deadline) = self.recognizer.hold_deadline()
+                    && let Some(fields) = state.as_object_mut()
+                {
+                    fields.insert("holdUntilMs".to_owned(), deadline.into());
                 }
                 Ok(state)
             }

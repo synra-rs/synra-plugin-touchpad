@@ -12,6 +12,7 @@ export interface Status {
   session?: string
   reason?: string | null
   acknowledged?: number
+  holdUntilMs?: number
   receipts?: Receipt[]
   p50Ms?: number
   p95Ms?: number

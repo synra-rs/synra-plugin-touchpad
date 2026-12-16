@@ -76,8 +76,10 @@ fn pointer_cancel_releases_a_drag_before_reporting_status() -> Result<(), String
     host.run(&mut plugin, json!({"op":"connect","target":"computer-id"}))?;
     host.frame(&mut plugin, 0, json!([{"id":1,"x":0,"y":0}]))?;
     host.frame(&mut plugin, 20, json!([]))?;
-    host.frame(&mut plugin, 80, json!([{"id":2,"x":0,"y":0}]))?;
-    host.frame(&mut plugin, 200, json!([{"id":2,"x":0,"y":0}]))?;
+    let second = host.frame(&mut plugin, 80, json!([{"id":2,"x":0,"y":0}]))?;
+    assert_eq!(second["holdUntilMs"], 200);
+    let held = host.frame(&mut plugin, 200, json!([{"id":2,"x":0,"y":0}]))?;
+    assert!(held.get("holdUntilMs").is_none());
     host.run(&mut plugin, json!({"op":"cancel"}))?;
     let commands: Vec<_> = host
         .calls

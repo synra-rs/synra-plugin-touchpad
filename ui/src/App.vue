@@ -19,6 +19,7 @@ const active = computed(() => state.value.phase === 'active')
 const waiting = computed(() => state.value.phase === 'pending')
 const connectedOrPending = computed(() => active.value || waiting.value || pending.value)
 const surface = useSurface(() => active.value, frame, cancelGesture)
+watch(() => state.value.holdUntilMs, surface.armHold)
 const stateLabel = computed(() => active.value ? '已连接' : waiting.value ? '等待电脑允许' : pending.value ? '正在发起连接' : '未连接')
 const unavailable = computed(() => {
   if (targetsPending.value)

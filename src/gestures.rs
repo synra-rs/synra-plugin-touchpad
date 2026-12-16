@@ -125,6 +125,19 @@ pub struct Recognizer {
 }
 
 impl Recognizer {
+    /// A second tap can turn into a drag without a move. All other transitions need new contacts.
+    #[must_use]
+    pub fn hold_deadline(&self) -> Option<u64> {
+        match self.mode {
+            Mode::One {
+                second: true,
+                since,
+                ..
+            } if !self.left_down => Some(since.saturating_add(DRAG_HOLD_MS)),
+            _ => None,
+        }
+    }
+
     /// Cancel after backgrounding, target change, disconnection, revocation or pointer cancellation.
     ///
     /// This produces a release intention. The receiving host also needs an independent lease failsafe.
