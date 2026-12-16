@@ -25,6 +25,26 @@ impl Channel {
 }
 
 #[test]
+fn timing_ids_reach_the_host_only_when_a_sample_emits_commands() -> Result<(), String> {
+    let mut plugin = Touchpad::default();
+    let mut host = Channel::default();
+    host.run(&mut plugin, json!({"op":"connect","target":"computer-id"}))?;
+    for (id, contacts) in [(41, json!([{"id":2,"x":0,"y":0}])), (42, json!([]))] {
+        host.run(
+            &mut plugin,
+            json!({"op":"frame","nowMs":id,"sampleId":id,"contacts":contacts}),
+        )?;
+    }
+    assert_eq!(
+        host.calls[1],
+        json!({"op":"status","session":"owned-handle"})
+    );
+    assert_eq!(host.calls[2]["sampleId"], 42);
+    assert_eq!(host.calls[2]["commands"], json!([{"kind":"leftClick"}]));
+    Ok(())
+}
+
+#[test]
 fn ui_contacts_become_ordered_headless_commands() -> Result<(), String> {
     let mut plugin = Touchpad::default();
     let mut host = Channel::default();

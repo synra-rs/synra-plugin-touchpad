@@ -6,6 +6,7 @@ import { windowHost } from './host'
 import { useSession } from './session'
 import { useSurface } from './surface'
 import { useComputers } from './targets'
+import TimingPanel from './TimingPanel.vue'
 
 const props = defineProps<{ host?: TouchpadHost }>()
 const host = props.host ?? windowHost()
@@ -13,7 +14,7 @@ const desktop = host?.env.hostKind() === 'desktop'
 const receiverAllowed = host?.env.can('platform:control-pointer') ?? false
 const receiverSupported = host?.env.platform() === 'windows'
 const { devices, selected, selectedId, pending: targetsPending, error: targetsError, refresh, dispose } = useComputers(host)
-const { state, error: sessionError, pending, connect, disconnect, frame, cancelGesture } = useSession(host)
+const { state, error: sessionError, pending, connect, disconnect, frame, cancelGesture, timing } = useSession(host)
 const active = computed(() => state.value.phase === 'active')
 const waiting = computed(() => state.value.phase === 'pending')
 const connectedOrPending = computed(() => active.value || waiting.value || pending.value)
@@ -130,6 +131,7 @@ onScopeDispose(dispose)
           <li><strong>双击后按住</strong>拖拽，抬手松开</li>
         </ul>
       </details>
+      <TimingPanel :timing="timing" :active="active" />
     </template>
   </UiPage>
 </template>

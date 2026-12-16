@@ -1,6 +1,7 @@
 import type { Status, TouchpadHost } from './host'
 import { onScopeDispose, ref, shallowRef } from 'vue'
 import { decodeStatus, failure } from './host'
+import { createTiming } from './timing'
 
 export interface Touch { id: number, x: number, y: number }
 export interface Frame { nowMs: number, contacts: Touch[] }
@@ -14,6 +15,7 @@ export function useSession(host: TouchpadHost | undefined) {
   const state = shallowRef<Status>({ phase: 'idle' })
   const error = ref('')
   const pending = ref(false)
+  const timing = createTiming()
   let revision = 0
   let tail: Promise<unknown> = Promise.resolve()
   let queued = 0
@@ -35,7 +37,10 @@ export function useSession(host: TouchpadHost | undefined) {
         throw new Error('stale')
       lastCall = performance.now()
       const answer = await host.self.invoke('touchpad', request)
-      return decodeStatus(answer)
+      const status = decodeStatus(answer)
+      if (ticket === revision && Array.isArray(status.receipts))
+        timing.observe(status.receipts, lastCall, performance.now())
+      return status
     })
     tail = call.finally(() => {
       queued--
@@ -119,7 +124,9 @@ export function useSession(host: TouchpadHost | undefined) {
   function frame(frame: Frame) {
     if (state.value.phase !== 'active')
       return
-    dispatch({ op: 'frame', ...frame }, revision)
+    const sampleId = timing.sample()
+    const request = { op: 'frame', ...frame }
+    dispatch(sampleId === undefined ? request : { ...request, sampleId }, revision)
   }
 
   function cancelGesture() {
@@ -147,5 +154,5 @@ export function useSession(host: TouchpadHost | undefined) {
     window.removeEventListener('blur', hidden)
     window.removeEventListener('synra:host-hidden', hidden)
   })
-  return { state, error, pending, connect, disconnect, frame, cancelGesture }
+  return { state, error, pending, connect, disconnect, frame, cancelGesture, timing }
 }

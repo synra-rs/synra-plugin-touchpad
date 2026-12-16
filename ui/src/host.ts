@@ -1,4 +1,5 @@
 import type { SynraClient } from '@synra/client'
+import type { Receipt } from './timing'
 
 export type TouchpadHost = Pick<SynraClient, 'env' | 'device' | 'self'>
 
@@ -11,6 +12,7 @@ export interface Status {
   session?: string
   reason?: string | null
   acknowledged?: number
+  receipts?: Receipt[]
   p50Ms?: number
   p95Ms?: number
   p99Ms?: number

@@ -68,4 +68,17 @@ Validate all five gestures on an actual phone and computer, including disconnect
 while dragging. Record platform/network/load and sample-to-execution-ack RTT percentiles using
 one monotonic clock; do not subtract unsynchronized device clocks for one-way latency.
 
+## Measuring the active session
+
+In the phone page, open **连接诊断** and select **开始测量**. Use the pad for 60 seconds,
+wait a second after lifting, then select **结束并查看结果**. Repeat three times under
+the same conditions. The page measures only on request and keeps the latest 4096
+acknowledged packets per category in memory. It records neither coordinates nor key data.
+Each movement or scroll packet contributes its earliest and latest source sample separately.
+The displayed P50, P95 and P99 use nearest ranks. Each range brackets the host's serialization
+instant between the page's send and receive timestamps, subtracting the returned ACK age
+from both. A wide interval signals an expensive read or a stalled page. This assumes both
+local monotonic clocks progress together while the page is visible. It excludes physical
+display time. Unmatched samples are excluded and counted separately.
+
 See [the full official-plugin contract](https://github.com/synra-rs/design-docs/blob/main/29-official-plugins.md).

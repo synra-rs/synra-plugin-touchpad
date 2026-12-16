@@ -12,6 +12,8 @@ enum Request {
     Frame {
         #[serde(rename = "nowMs")]
         now_ms: u64,
+        #[serde(rename = "sampleId")]
+        sample_id: Option<u64>,
         contacts: Vec<Touch>,
     },
     Status,
@@ -74,11 +76,15 @@ impl Touchpad {
             Request::Cancel => {
                 let commands = self.recognizer.cancel().commands;
                 if !commands.is_empty() {
-                    self.send(json!(commands), &mut channel)?;
+                    return self.send(json!(commands), None, &mut channel);
                 }
                 self.status(&mut channel)
             }
-            Request::Frame { now_ms, contacts } => {
+            Request::Frame {
+                now_ms,
+                contacts,
+                sample_id,
+            } => {
                 let contacts: Vec<_> = contacts
                     .into_iter()
                     .map(|touch| Contact {
@@ -93,7 +99,7 @@ impl Touchpad {
                 let state = if step.commands.is_empty() {
                     self.status(&mut channel)?
                 } else {
-                    self.send(json!(step.commands), &mut channel)?
+                    self.send(json!(step.commands), sample_id, &mut channel)?
                 };
                 if let Some(refusal) = step.refusal {
                     self.disconnect(&mut channel);
@@ -117,13 +123,18 @@ impl Touchpad {
     fn send(
         &self,
         commands: Value,
+        sample_id: Option<u64>,
         channel: &mut impl FnMut(Value) -> Result<Value, String>,
     ) -> Result<Value, String> {
         let session = self
             .session
             .as_ref()
             .ok_or_else(|| "no input session".to_owned())?;
-        channel(json!({"op":"frame","session":session,"commands":commands}))
+        let mut frame = json!({"op":"frame","session":session,"commands":commands});
+        if let Some(id) = sample_id {
+            frame["sampleId"] = id.into();
+        }
+        channel(frame)
     }
 
     /// Stop without relying on a final up; the receiving host owns independent lease cleanup.
