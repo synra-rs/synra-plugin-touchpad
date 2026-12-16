@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { TouchpadHost } from './host'
 import { UiButton, UiDevicePicker, UiFeedback, UiPage, UiSection } from '@synra/theme/vue'
-import { computed, onMounted, onScopeDispose, watch } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import { windowHost } from './host'
 import { useSession } from './session'
 import { useSurface } from './surface'
@@ -13,7 +13,7 @@ const host = props.host ?? windowHost()
 const desktop = host?.env.hostKind() === 'desktop'
 const receiverAllowed = host?.env.can('platform:control-pointer') ?? false
 const receiverSupported = host?.env.platform() === 'windows'
-const { devices, selected, selectedId, pending: targetsPending, error: targetsError, refresh, dispose } = useComputers(host)
+const { devices, selected, selectedId, pending: targetsPending, error: targetsError, refresh, remember } = useComputers(host)
 const { state, error: sessionError, pending, connect, disconnect, frame, cancelGesture, timing } = useSession(host)
 const active = computed(() => state.value.phase === 'active')
 const waiting = computed(() => state.value.phase === 'pending')
@@ -25,7 +25,9 @@ const unavailable = computed(() => {
   if (targetsPending.value)
     return ''
   if (!devices.value.length)
-    return '请在 Synra 的设备页配对电脑，再返回这里刷新。'
+    return '请在 Synra 的设备页配对 Windows 电脑。'
+  if (selected.value && !selected.value.online)
+    return `${selected.value.displayName} 已离线，请在电脑上打开 Synra 或选择其他电脑。`
   if (!devices.value.some(computer => computer.online))
     return '已配对的电脑都离线。请在电脑上打开 Synra，确认设备在同一网络，再刷新。'
   return ''
@@ -44,7 +46,9 @@ watch(selectedId, () => {
     disconnect()
 })
 watch(active, (value) => {
-  if (!value)
+  if (value)
+    remember(selectedId.value)
+  else
     surface.clear()
 })
 onMounted(() => {
@@ -53,7 +57,6 @@ onMounted(() => {
   if (!desktop)
     void refresh()
 })
-onScopeDispose(dispose)
 </script>
 
 <template>

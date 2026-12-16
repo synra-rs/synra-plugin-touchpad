@@ -1,75 +1,64 @@
-import type { DeviceTarget } from '@synra/client'
 import type { TouchpadHost } from './host'
-import { computed, ref } from 'vue'
+import { deviceOptions, useDeviceOptions } from '@synra/theme/vue'
+import { computed, watch } from 'vue'
 
-export type Computer = Pick<DeviceTarget, 'deviceId' | 'displayName' | 'online'>
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const preference = 'synra-plugin-touchpad.last-computer'
 
-/** Discovery may know only the desktop kind, rather than the remote OS. */
-export function computers(value: unknown): Computer[] {
-  if (!Array.isArray(value) || value.length > 256)
-    throw new Error('invalid_devices')
-  const seen = new Set<string>()
-  return value.flatMap((item: unknown) => {
-    if (!item || typeof item !== 'object' || Array.isArray(item))
+/** Only Windows currently receives pointer input. Some peers advertise the generic desktop kind. */
+export function computers(value: unknown) {
+  return deviceOptions(value, (device, platform) => {
+    if (platform === 'windows' || platform === 'desktop')
+      return device
+    if (typeof platform !== 'string' || !['android', 'ios', 'linux', 'macos', 'headless'].includes(platform))
       throw new Error('invalid_devices')
-    const row = item as Record<string, unknown>
-    if (typeof row.deviceId !== 'string' || !uuid.test(row.deviceId) || seen.has(row.deviceId)
-      || typeof row.displayName !== 'string' || !row.displayName.trim() || row.displayName.length > 256 || typeof row.online !== 'boolean') {
-      throw new Error('invalid_devices')
-    }
-    seen.add(row.deviceId)
-    if (!['windows', 'macos', 'linux', 'desktop'].includes(String(row.platform)))
-      return []
-    return [{ deviceId: row.deviceId as Computer['deviceId'], displayName: row.displayName, online: row.online }]
+    return undefined
   })
 }
 
+function remember(id: string) {
+  try {
+    if (id)
+      localStorage.setItem(preference, id)
+    else
+      localStorage.removeItem(preference)
+  }
+  catch {
+    // The page can still connect with storage disabled.
+  }
+}
+
 export function useComputers(host: TouchpadHost | undefined) {
-  const devices = ref<Computer[]>([])
-  const selectedId = ref('')
-  const pending = ref(false)
-  const error = ref('')
-  const selected = computed(() => devices.value.find(device => device.deviceId === selectedId.value))
-  let revision = 0
-  let timer: ReturnType<typeof setTimeout> | undefined
-  async function refresh() {
-    if (!host || pending.value)
+  const options = useDeviceOptions(host?.device, computers)
+  const { devices, selectedId, failure } = options
+  let restore = true
+  watch(failure, (reason) => {
+    if (reason && typeof reason === 'object' && 'code' in reason && reason.code === 'capability_denied')
+      remember('')
+  })
+  watch(devices, (list) => {
+    if (failure.value)
       return
-    pending.value = true
-    error.value = ''
-    const ticket = ++revision
     try {
-      const value = await Promise.race([
-        host.device.list(),
-        new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), 8000) }),
-      ])
-      if (ticket === revision) {
-        devices.value = computers(value)
-        if (!devices.value.some(device => device.deviceId === selectedId.value))
-          selectedId.value = ''
-      }
+      const saved = localStorage.getItem(preference)
+      if (saved && !list.some(device => device.deviceId === saved))
+        remember('')
+      else if (restore && !selectedId.value && saved)
+        selectedId.value = saved
     }
-    catch (reason: unknown) {
-      if (ticket !== revision)
-        return
-      devices.value = []
-      selectedId.value = ''
-      if (reason instanceof Error && reason.message === 'timeout')
-        error.value = '读取电脑列表超时，请刷新重试。'
-      else if (reason && typeof reason === 'object' && 'code' in reason && reason.code === 'capability_denied')
-        error.value = '请在 Synra 的插件权限中允许读取设备列表，再返回这里刷新。'
-      else
-        error.value = '无法读取电脑列表，请刷新重试。'
+    catch {
+      // A missing preference leaves the choice to the user.
     }
-    finally {
-      clearTimeout(timer)
-      pending.value = false
-    }
-  }
-  function dispose() {
-    revision++
-    clearTimeout(timer)
-  }
-  return { devices, selectedId, selected, pending, error, refresh, dispose }
+    restore = false
+  })
+  const error = computed(() => {
+    const reason = failure.value
+    if (!reason)
+      return ''
+    if (reason instanceof Error && reason.message === 'timeout')
+      return '读取电脑列表超时，请刷新重试。'
+    if (typeof reason === 'object' && 'code' in reason && reason.code === 'capability_denied')
+      return '请在 Synra 的插件权限中允许读取设备列表，再返回这里刷新。'
+    return '无法读取电脑列表，请刷新重试。'
+  })
+  return { ...options, error, remember }
 }

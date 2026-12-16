@@ -4,3 +4,4 @@ import '@synra/theme/ui.css'
 import './style.css'
 
 createApp(App).mount('#app')
+window.synra?.ready()
