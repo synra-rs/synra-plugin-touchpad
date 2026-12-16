@@ -77,3 +77,60 @@ it('reports receiver refusal without showing a connected surface', async () => {
   expect(session.state.value.phase).toBe('ended')
   expect(session.error.value).toContain('没有允许')
 })
+
+it('renews an immediately active session only during idle gaps', async () => {
+  vi.useFakeTimers()
+  const calls: unknown[] = []
+  const session = controller(async ({ op }) => {
+    calls.push(op)
+    return { phase: 'active', session: 'owned' }
+  })
+  await session.connect('pc')
+  for (let i = 0; i < 10; i++) {
+    await vi.advanceTimersByTimeAsync(100)
+    session.frame({ nowMs: i * 100, contacts: [] })
+    await flushPromises()
+  }
+  expect(calls).not.toContain('status')
+  await vi.advanceTimersByTimeAsync(399)
+  expect(calls).not.toContain('status')
+  await vi.advanceTimersByTimeAsync(801)
+  expect(calls.filter(op => op === 'status')).toHaveLength(3)
+  window.dispatchEvent(new Event('blur'))
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(calls.at(-1)).toBe('disconnect')
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('lets the user retry after a rejected connection', async () => {
+  vi.useFakeTimers()
+  let attempts = 0
+  const session = controller(async ({ op }) => {
+    if (op === 'connect' && !attempts++)
+      throw new Error('busy')
+    return { phase: 'active', session: 'owned' }
+  })
+  await session.connect('pc')
+  expect(session.pending.value).toBe(false)
+  expect(session.error.value).toContain('另一台')
+  await session.connect('pc')
+  expect(session.state.value.phase).toBe('active')
+  expect(session.error.value).toBe('')
+})
+
+it('reserves cleanup even on overflow and discards stale queued frames', async () => {
+  vi.useFakeTimers()
+  const calls: unknown[] = []
+  const session = controller(async ({ op }) => {
+    calls.push(op)
+    return { phase: 'active', session: 'owned' }
+  })
+  await session.connect('pc')
+  for (let i = 0; i < 33; i++)
+    session.frame({ nowMs: i, contacts: [] })
+  await flushPromises()
+  expect(session.state.value.phase).toBe('ended')
+  expect(calls.at(-1)).toBe('disconnect')
+  expect(calls.filter(op => op === 'frame').length).toBeLessThanOrEqual(1)
+  expect(vi.getTimerCount()).toBe(0)
+})
