@@ -22,6 +22,8 @@ watch(() => props.active, (active) => {
 })
 
 function range(value: { low: number, high: number }) {
+  if (value.low === value.high)
+    return value.low.toFixed(1)
   return `${value.low.toFixed(1)}–${value.high.toFixed(1)}`
 }
 </script>
@@ -37,7 +39,7 @@ function range(value: { low: number, high: number }) {
       请在触摸板上操作，最后一次操作后稍等一秒再结束。
     </p>
     <p v-for="row in report.groups" :key="row.name">
-      <strong>{{ row.name }} · {{ row.count }} 包</strong><br>
+      <strong>{{ row.name }} · {{ row.count }} {{ row.unit }}</strong><br>
       P50 {{ range(row.p50) }} · P95 {{ range(row.p95) }} · P99 {{ range(row.p99) }}
     </p>
     <p v-if="report.missed">

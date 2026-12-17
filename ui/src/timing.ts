@@ -7,6 +7,8 @@ export interface Receipt {
 
 interface Range { low: number, high: number }
 const labels = { move: '移动', scroll: '滚动', click: '点击', button: '按下或松开' }
+const queueLabel = '页面排队'
+const rpcLabel = '宿主调用'
 const capacity = 4096
 
 function summarize(name: string, samples: Range[]) {
@@ -16,7 +18,8 @@ function summarize(name: string, samples: Range[]) {
     const index = Math.ceil(fraction * samples.length) - 1
     return { low: low[index], high: high[index] }
   }
-  return { name, count: samples.length, p50: percentile(0.5), p95: percentile(0.95), p99: percentile(0.99) }
+  const unit = name === queueLabel || name === rpcLabel ? '帧' : '包'
+  return { name, unit, count: samples.length, p50: percentile(0.5), p95: percentile(0.95), p99: percentile(0.99) }
 }
 
 /** No per-frame logging. Only keep monotonic times and command categories while measuring. */
@@ -56,9 +59,15 @@ export function createTiming() {
     cursors.set(name, (index + 1) % capacity)
   }
 
-  function observe(receipts: Receipt[], sent: number, received: number) {
+  function observe(receipts: Receipt[], sent: number, received: number, frameId?: number) {
     if (!enabled)
       return
+    // A frame may produce no command or acknowledge an older frame. Measure it independently.
+    const sampled = frameId === undefined ? undefined : times.get(frameId)
+    if (sampled !== undefined) {
+      add(queueLabel, sent - sampled, sent - sampled)
+      add(rpcLabel, received - sent, received - sent)
+    }
     for (const { first, last, ageUs, kind } of receipts) {
       const oldest = times.get(first)
       const latest = times.get(last)

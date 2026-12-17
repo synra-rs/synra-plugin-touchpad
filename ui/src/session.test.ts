@@ -102,6 +102,26 @@ it('renews an immediately active session only during idle gaps', async () => {
   expect(vi.getTimerCount()).toBe(0)
 })
 
+it('separates queue time from host time even when a frame produces no receipt', async () => {
+  vi.useFakeTimers()
+  const session = controller(async ({ op }) => {
+    if (op === 'frame')
+      await new Promise(resolve => setTimeout(resolve, 12))
+    return { phase: 'active', session: 'owned' }
+  })
+  await session.connect('pc')
+  session.timing.reset(true)
+  session.frame({ nowMs: 0, contacts: [] })
+  session.frame({ nowMs: 0, contacts: [] })
+  await vi.advanceTimersByTimeAsync(25)
+  const { groups, missed } = session.timing.report()
+  expect(missed).toBe(0)
+  expect(groups).toMatchObject([
+    { name: '页面排队', unit: '帧', count: 2, p50: { low: 0 }, p95: { high: 12 } },
+    { name: '宿主调用', unit: '帧', count: 2, p50: { low: 12 }, p95: { high: 12 } },
+  ])
+})
+
 it('lets the user retry after a rejected connection', async () => {
   vi.useFakeTimers()
   let attempts = 0

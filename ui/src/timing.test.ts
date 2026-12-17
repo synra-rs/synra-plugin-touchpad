@@ -22,6 +22,26 @@ it('subtracts the idle wait and reports both ends of a merged movement', () => {
   expect(groups[1].p95.high).toBe(10)
 })
 
+it('keeps frame and receipt measurements separate across recording boundaries', () => {
+  vi.useFakeTimers()
+  const timing = createTiming()
+  timing.reset(true)
+  const stale = timing.sample()!
+  timing.reset(true)
+  timing.observe([], 2, 5, stale)
+  const id = timing.sample()!
+  timing.observe([], 6, 14, id)
+  timing.observe([{ first: id, last: id, ageUs: 1000, kind: 'click' }], 17, 20)
+  expect(timing.report()).toMatchObject({
+    missed: 0,
+    groups: [
+      { unit: '帧', count: 1, p95: { low: 6, high: 6 } },
+      { unit: '帧', count: 1, p95: { low: 8, high: 8 } },
+      { name: '点击', unit: '包', count: 1, p95: { high: 19 } },
+    ],
+  })
+})
+
 it('does not match stale samples after restarting and bounds the distribution', () => {
   vi.useFakeTimers()
   const timing = createTiming()

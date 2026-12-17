@@ -38,8 +38,10 @@ export function useSession(host: TouchpadHost | undefined) {
       lastCall = performance.now()
       const answer = await host.self.invoke('touchpad', request)
       const status = decodeStatus(answer)
-      if (ticket === revision && Array.isArray(status.receipts))
-        timing.observe(status.receipts, lastCall, performance.now())
+      if (ticket === revision && (request.sampleId !== undefined || status.receipts?.length)) {
+        const frameId = typeof request.sampleId === 'number' ? request.sampleId : undefined
+        timing.observe(Array.isArray(status.receipts) ? status.receipts : [], lastCall, performance.now(), frameId)
+      }
       return status
     })
     tail = call.finally(() => {
