@@ -9,7 +9,7 @@
     "name": "Synra"
   },
   "sdk": {
-    "min": "0.1.0"
+    "min": "0.2.0"
   },
   "wit": "synra:plugin@1.0.0",
   "runtime": {
