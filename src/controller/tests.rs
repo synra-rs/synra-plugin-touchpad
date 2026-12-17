@@ -19,7 +19,7 @@ impl Channel {
     fn frame(&mut self, plugin: &mut Touchpad, now: u64, contacts: Value) -> Result<Value, String> {
         self.run(
             plugin,
-            json!({"op":"frame","nowMs":now,"contacts":contacts}),
+            json!({"op":"frames","frames":[{"nowMs":now,"contacts":contacts}]}),
         )
     }
 }
@@ -32,7 +32,7 @@ fn timing_ids_reach_the_host_only_when_a_sample_emits_commands() -> Result<(), S
     for (id, contacts) in [(41, json!([{"id":2,"x":0,"y":0}])), (42, json!([]))] {
         host.run(
             &mut plugin,
-            json!({"op":"frame","nowMs":id,"sampleId":id,"contacts":contacts}),
+            json!({"op":"frames","frames":[{"nowMs":id,"sampleId":id,"contacts":contacts}]}),
         )?;
     }
     assert_eq!(
@@ -41,6 +41,52 @@ fn timing_ids_reach_the_host_only_when_a_sample_emits_commands() -> Result<(), S
     );
     assert_eq!(host.calls[2]["sampleId"], 42);
     assert_eq!(host.calls[2]["commands"], json!([{"kind":"leftClick"}]));
+    Ok(())
+}
+
+#[test]
+fn buffered_samples_keep_gesture_order_and_every_receipt() -> Result<(), String> {
+    let mut plugin = Touchpad::default();
+    let mut host = Channel::default();
+    host.run(&mut plugin, json!({"op":"connect","target":"pc"}))?;
+    let contact = json!([{"id":1,"x":0,"y":0}]);
+    let args = json!({"op":"frames","frames":[
+        {"nowMs":0,"contacts":contact},
+        {"nowMs":10,"contacts":[],"sampleId":1},
+        {"nowMs":30,"contacts":contact},
+        {"nowMs":170,"contacts":contact,"sampleId":2},
+        {"nowMs":180,"contacts":[],"sampleId":3}
+    ]});
+    let mut output = Vec::new();
+    let state = plugin.invoke(&args.to_string(), |v| {
+        output.push(v["commands"][0]["kind"].clone());
+        Ok(json!({"phase":"active","session":"owned-handle","receipts":[v["sampleId"]]}))
+    })?;
+    assert_eq!(output, vec!["leftClick", "leftDown", "leftUp"]);
+    assert_eq!(state["receipts"], json!([1, 2, 3]));
+    assert!(state.get("holdUntilMs").is_none());
+    Ok(())
+}
+
+#[test]
+fn malformed_batches_stop_before_later_samples() -> Result<(), String> {
+    let mut plugin = Touchpad::default();
+    let mut host = Channel::default();
+    let point = json!({"nowMs":42,"contacts":[{"id":1,"x":0,"y":0}]});
+    let release = json!({"nowMs":43,"contacts":[]});
+    for frames in [
+        vec![],
+        vec![point.clone(); 9],
+        vec![point, json!({"nowMs":41,"contacts":[]}), release],
+    ] {
+        host.run(&mut plugin, json!({"op":"connect","target":"pc"}))?;
+        assert!(
+            host.run(&mut plugin, json!({"op":"frames","frames":frames}))
+                .is_err()
+        );
+        assert!(host.calls.last().is_some_and(|call| call["op"] == "close"));
+    }
+    assert!(host.calls.iter().all(|v| v.get("commands").is_none()));
     Ok(())
 }
 

@@ -28,9 +28,9 @@ it('keeps frame and receipt measurements separate across recording boundaries', 
   timing.reset(true)
   const stale = timing.sample()!
   timing.reset(true)
-  timing.observe([], 2, 5, stale)
+  timing.observe([], 2, 5, [{ sampleId: stale }])
   const id = timing.sample()!
-  timing.observe([], 6, 14, id)
+  timing.observe([], 6, 14, [{ sampleId: id }])
   timing.observe([{ first: id, last: id, ageUs: 1000, kind: 'click' }], 17, 20)
   expect(timing.report()).toMatchObject({
     missed: 0,

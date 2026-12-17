@@ -59,14 +59,16 @@ export function createTiming() {
     cursors.set(name, (index + 1) % capacity)
   }
 
-  function observe(receipts: Receipt[], sent: number, received: number, frameId?: number) {
+  function observe(receipts: Receipt[], sent: number, received: number, frames?: readonly { sampleId?: number }[]) {
     if (!enabled)
       return
     // A frame may produce no command or acknowledge an older frame. Measure it independently.
-    const sampled = frameId === undefined ? undefined : times.get(frameId)
-    if (sampled !== undefined) {
-      add(queueLabel, sent - sampled, sent - sampled)
-      add(rpcLabel, received - sent, received - sent)
+    for (const { sampleId } of frames ?? []) {
+      const sampled = sampleId === undefined ? undefined : times.get(sampleId)
+      if (sampled !== undefined) {
+        add(queueLabel, sent - sampled, sent - sampled)
+        add(rpcLabel, received - sent, received - sent)
+      }
     }
     for (const { first, last, ageUs, kind } of receipts) {
       const oldest = times.get(first)

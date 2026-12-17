@@ -6,19 +6,19 @@ use serde_json::{Value, json};
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 enum Request {
-    Connect {
-        target: String,
-    },
-    Frame {
-        #[serde(rename = "nowMs")]
-        now_ms: u64,
-        #[serde(rename = "sampleId")]
-        sample_id: Option<u64>,
-        contacts: Vec<Touch>,
-    },
+    Connect { target: String },
+    Frames { frames: Vec<Sample> },
     Status,
     Cancel,
     Disconnect,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Sample {
+    now_ms: u64,
+    sample_id: Option<u64>,
+    contacts: Vec<Touch>,
 }
 
 #[derive(Deserialize)]
@@ -80,39 +80,69 @@ impl Touchpad {
                 }
                 self.status(&mut channel)
             }
-            Request::Frame {
-                now_ms,
-                contacts,
-                sample_id,
-            } => {
-                let contacts: Vec<_> = contacts
-                    .into_iter()
-                    .map(|touch| Contact {
-                        id: touch.id,
-                        position: Point {
-                            x: touch.x,
-                            y: touch.y,
-                        },
-                    })
-                    .collect();
-                let step = self.recognizer.update(now_ms, &contacts);
-                let mut state = if step.commands.is_empty() {
-                    self.status(&mut channel)?
-                } else {
-                    self.send(json!(step.commands), sample_id, &mut channel)?
-                };
-                if let Some(refusal) = step.refusal {
-                    self.disconnect(&mut channel);
-                    return Err(format!("touch gesture refused: {refusal:?}"));
+            Request::Frames { frames } => self.frames(frames, &mut channel),
+        }
+    }
+
+    // One WebView round trip can carry several already queued samples. The recognizer
+    // still sees every timestamp and contact transition, including releases.
+    fn frames(
+        &mut self,
+        frames: Vec<Sample>,
+        channel: &mut impl FnMut(Value) -> Result<Value, String>,
+    ) -> Result<Value, String> {
+        if !(1..=8).contains(&frames.len()) {
+            self.disconnect(channel);
+            return Err("expected one to eight touch samples".to_owned());
+        }
+        let mut state = None;
+        let mut receipts = Vec::new();
+        for sample in frames {
+            let contacts: Vec<_> = sample
+                .contacts
+                .into_iter()
+                .map(|touch| Contact {
+                    id: touch.id,
+                    position: Point {
+                        x: touch.x,
+                        y: touch.y,
+                    },
+                })
+                .collect();
+            let step = self.recognizer.update(sample.now_ms, &contacts);
+            if let Some(refusal) = step.refusal {
+                if !step.commands.is_empty() {
+                    let _ = self.send(json!(step.commands), sample.sample_id, channel);
                 }
-                if let Some(deadline) = self.recognizer.hold_deadline()
-                    && let Some(fields) = state.as_object_mut()
-                {
-                    fields.insert("holdUntilMs".to_owned(), deadline.into());
-                }
-                Ok(state)
+                self.disconnect(channel);
+                return Err(format!("touch gesture refused: {refusal:?}"));
+            }
+            if step.commands.is_empty() {
+                continue;
+            }
+            let mut reply = self.send(json!(step.commands), sample.sample_id, channel)?;
+            if let Some(Value::Array(rows)) = reply.get_mut("receipts") {
+                receipts.append(rows);
+            }
+            let active = reply["phase"] == "active";
+            state = Some(reply);
+            if !active {
+                break;
             }
         }
+        let mut state = match state {
+            Some(reply) => reply,
+            None => self.status(channel)?,
+        };
+        if !receipts.is_empty() {
+            state["receipts"] = Value::Array(receipts);
+        }
+        if let Some(deadline) = self.recognizer.hold_deadline()
+            && let Some(fields) = state.as_object_mut()
+        {
+            fields.insert("holdUntilMs".to_owned(), deadline.into());
+        }
+        Ok(state)
     }
 
     fn status(

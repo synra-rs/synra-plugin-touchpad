@@ -6,6 +6,12 @@ import { createTiming } from './timing'
 export interface Touch { id: number, x: number, y: number }
 export interface Frame { nowMs: number, contacts: Touch[] }
 
+interface Sample extends Frame { sampleId?: number }
+type Action = Record<string, unknown> & { frames?: Sample[] }
+
+// Queue limits count samples, even when several fit into the same host call.
+const MAX_QUEUED = 32
+const MAX_BATCH = 8
 const CONSENT_CHECK_MS = 200
 // A frame also renews the host's 750 ms lease. Keep headroom for IPC and scheduling.
 const KEEPALIVE_MS = 400
@@ -19,6 +25,7 @@ export function useSession(host: TouchpadHost | undefined) {
   let revision = 0
   let tail: Promise<unknown> = Promise.resolve()
   let queued = 0
+  let buffered: Sample[] | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let lastCall = 0
   let disposed = false
@@ -28,24 +35,30 @@ export function useSession(host: TouchpadHost | undefined) {
     timer = undefined
   }
 
-  function invoke(request: Record<string, unknown>, ticket: number, cleanup = false): Promise<Status> {
-    if (!host || (!cleanup && queued >= 32))
+  function invoke(request: Action, ticket: number, cleanup = false): Promise<Status> {
+    if (!host || (!cleanup && queued >= MAX_QUEUED))
       return Promise.reject(new Error('input queue overflow'))
     queued++
+    const { frames } = request
+    buffered = frames
     const call = tail.then(async () => {
       if (ticket !== revision || (disposed && !cleanup))
         throw new Error('stale')
+      // Never mutate a submitted request, including while its promise is pending.
+      if (buffered === frames)
+        buffered = undefined
       lastCall = performance.now()
       const answer = await host.self.invoke('touchpad', request)
       const status = decodeStatus(answer)
-      if (ticket === revision && (request.sampleId !== undefined || status.receipts?.length)) {
-        const frameId = typeof request.sampleId === 'number' ? request.sampleId : undefined
-        timing.observe(Array.isArray(status.receipts) ? status.receipts : [], lastCall, performance.now(), frameId)
+      if (ticket === revision) {
+        const receipts = status.receipts
+        if (frames?.some(frame => frame.sampleId !== undefined) || receipts?.length)
+          timing.observe(Array.isArray(receipts) ? receipts : [], lastCall, performance.now(), frames)
       }
       return status
     })
     tail = call.finally(() => {
-      queued--
+      queued -= frames?.length ?? 1
     }).catch(() => {})
     return call
   }
@@ -95,7 +108,7 @@ export function useSession(host: TouchpadHost | undefined) {
     void invoke({ op: 'disconnect' }, cleanup, true).catch(() => {})
   }
 
-  function dispatch(request: Record<string, unknown>, ticket: number) {
+  function dispatch(request: Action, ticket: number) {
     void invoke(request, ticket).then(next => update(next, ticket)).catch(reason => fail(reason, ticket))
   }
 
@@ -127,8 +140,13 @@ export function useSession(host: TouchpadHost | undefined) {
     if (state.value.phase !== 'active')
       return
     const sampleId = timing.sample()
-    const request = { op: 'frame', ...frame }
-    dispatch(sampleId === undefined ? request : { ...request, sampleId }, revision)
+    const sample = sampleId === undefined ? frame : { ...frame, sampleId }
+    if (buffered && buffered.length < MAX_BATCH && queued < MAX_QUEUED) {
+      buffered.push(sample)
+      queued++
+      return
+    }
+    dispatch({ op: 'frames', frames: [sample] }, revision)
   }
 
   function cancelGesture() {
