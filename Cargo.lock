@@ -196,7 +196,7 @@ dependencies = [
 [[package]]
 name = "synra-plugin-sdk"
 version = "0.2.0"
-source = "git+https://github.com/synra-rs/synra-core.git?rev=3f174b0a1636c937038a114d10c9760b34f049af#3f174b0a1636c937038a114d10c9760b34f049af"
+source = "git+https://github.com/synra-rs/synra-core.git?rev=d5b620937b511ee54af12a5117c8e1c3cd8e328a#d5b620937b511ee54af12a5117c8e1c3cd8e328a"
 dependencies = [
  "wit-bindgen",
 ]

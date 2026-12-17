@@ -10,7 +10,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  SYNRA_CORE_REVISION: 3f174b0a1636c937038a114d10c9760b34f049af
+  SYNRA_CORE_REVISION: d5b620937b511ee54af12a5117c8e1c3cd8e328a
 
 jobs:
   check:
