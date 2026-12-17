@@ -36,7 +36,7 @@ jobs:
           version: 12.14.0
           package_json_file: plugin/package.json
       - run: pnpm --dir ../synra-js install --frozen-lockfile
-      - run: pnpm --dir ../synra-js --filter @synra/theme --filter @synra/client... build
+      - run: pnpm --dir ../synra-js run build:packages
       - run: pnpm install --frozen-lockfile
       - run: pnpm run lint
       - run: pnpm run check
