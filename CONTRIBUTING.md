@@ -20,7 +20,7 @@ cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
-cargo install synra-plugin-cli --git https://github.com/synra-rs/synra-core.git --rev b97bbe758b1c785e05ad3528929e94d0ed4158b9 --locked
+cargo install synra-plugin-cli --git https://github.com/synra-rs/synra-core.git --rev d97347904fe578870cab97fa813f3b89cd34151b --locked
 pnpm install --frozen-lockfile
 pnpm run lint
 pnpm run check
