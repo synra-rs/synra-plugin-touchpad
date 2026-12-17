@@ -6,13 +6,13 @@ Rust is pinned in `rust-toolchain.toml`. The SDK Git revision in Cargo.toml and 
 revision in `.github/workflows/checks.yml` must agree, with a committed Cargo.lock.
 Install the CLI directly from that Git revision; no sibling checkout is required.
 
-The UI uses `@synra/theme` from a separate `../synra-js` checkout. Use the revision listed
-in `.github/workflows/checks.yml` and build the theme before installing this plugin's
+The UI uses `@synra/theme` and `@synra/client` from a separate `../synra-js` checkout. Use the revision listed
+in `.github/workflows/checks.yml` and build both packages before installing this plugin's
 JavaScript dependencies:
 
 ```sh
 pnpm --dir ../synra-js install --frozen-lockfile
-pnpm --dir ../synra-js --filter @synra/theme build
+pnpm --dir ../synra-js --filter @synra/theme --filter @synra/client... build
 ```
 
 ```sh

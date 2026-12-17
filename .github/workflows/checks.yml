@@ -26,7 +26,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: synra-rs/synra-js
-          ref: 512ac4e317a5b292be8ebaf14c7580780885ec97
+          ref: 2a65faf38bc2ae91e6712b68992a2a957d412786
           path: synra-js
       - uses: actions/setup-node@v4
         with:
@@ -36,7 +36,7 @@ jobs:
           version: 12.14.0
           package_json_file: plugin/package.json
       - run: pnpm --dir ../synra-js install --frozen-lockfile
-      - run: pnpm --dir ../synra-js --filter @synra/theme build
+      - run: pnpm --dir ../synra-js --filter @synra/theme --filter @synra/client... build
       - run: pnpm install --frozen-lockfile
       - run: pnpm run lint
       - run: pnpm run check

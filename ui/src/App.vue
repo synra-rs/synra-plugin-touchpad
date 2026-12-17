@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { TouchpadHost } from './host'
-import { UiButton, UiDevicePicker, UiFeedback, UiPage, UiSection } from '@synra/theme/vue'
-import { computed, onMounted, watch } from 'vue'
+import { UiButton, UiDevicePicker, UiFeedback, UiPage, UiPeerSetup, UiSection } from '@synra/theme/vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { windowHost } from './host'
 import { useSession } from './session'
 import { useSurface } from './surface'
@@ -15,6 +15,7 @@ const receiverAllowed = host?.env.can('platform:control-pointer') ?? false
 const receiverSupported = host?.env.platform() === 'windows'
 const { devices, selected, selectedId, pending: targetsPending, error: targetsError, refresh, remember } = useComputers(host)
 const { state, error: sessionError, pending, connect, disconnect, frame, cancelGesture, timing } = useSession(host)
+const setupBlocked = ref(false)
 const active = computed(() => state.value.phase === 'active')
 const waiting = computed(() => state.value.phase === 'pending')
 const connectedOrPending = computed(() => active.value || waiting.value || pending.value)
@@ -79,6 +80,16 @@ onMounted(() => {
     <template v-else>
       <UiSection class="touchpad-connection">
         <UiDevicePicker id="computer" v-model="selectedId" :devices="devices" :busy="targetsPending" :disabled="!host || connectedOrPending" @refresh="refresh" />
+        <UiPeerSetup
+          v-if="host && !connectedOrPending"
+          :target="selected"
+          :probe="host.device.pluginStatus"
+          :open-sync="host.device.openPluginSync"
+          plugin="触摸板"
+          capability="platform:control-pointer"
+          permission="控制鼠标"
+          @blocked="setupBlocked = $event"
+        />
         <div class="connection-row">
           <div class="connection-state" role="status">
             <p class="connection-label" :class="{ connected: active }">
@@ -93,7 +104,7 @@ onMounted(() => {
           </div>
           <UiButton
             :variant="connectedOrPending ? 'default' : 'primary'"
-            :disabled="!connectedOrPending && (!host || !selected?.online || targetsPending)"
+            :disabled="!connectedOrPending && (!host || !selected?.online || targetsPending || setupBlocked)"
             @click="toggleConnection"
           >
             {{ active ? '断开' : connectedOrPending ? '取消' : '连接' }}

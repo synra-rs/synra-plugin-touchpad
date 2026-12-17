@@ -183,8 +183,8 @@ importers:
         version: 3.5.46(typescript@6.0.3)
     devDependencies:
       '@synra/client':
-        specifier: 0.0.11
-        version: 0.0.11
+        specifier: link:../../synra-js/packages/client
+        version: link:../../synra-js/packages/client
       '@types/node':
         specifier: 26.6.5
         version: 26.6.5
@@ -614,14 +614,6 @@ packages:
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
     peerDependencies:
       eslint: ^9.0.0 || ^10.0.0
-
-  '@synra/client@0.0.11':
-    resolution: {integrity: sha512-lGspsuKWi5tkXn5EjHhUZh+3Z2eR8O3Rptfir5frSKLlAvFy33/tCtgdv0Cz3UTlcm8aCAVRsUkJsx3OxHUT2w==}
-    engines: {node: '>=20.19'}
-
-  '@synra/protocol@0.0.11':
-    resolution: {integrity: sha512-QrDwUxFxMnPH1sfzFhWorUqlG5M/WUAd+lkuMptjnl7JzlL9hOLrD+XXSvINztjvne6L81NP9m0KTz17fAibWQ==}
-    engines: {node: '>=20.19'}
 
   '@types/chai@5.2.3':
     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
@@ -1947,10 +1939,6 @@ packages:
     resolution: {integrity: sha512-eNRKgb3z66Yp3D2CixVujOUvXLFUTij/zVnV8KRyvFdQwpz7I5DS8UfRkTeLzb64u+dkzDSdelE24izu+zSSUg==}
     engines: {node: ^14.18.0 || >=16.0.0}
 
-  synra@0.0.11:
-    resolution: {integrity: sha512-iNuVUgF7eoejv/rV1Ql+deXHNotmQR7XsbeLYLwtP7dVwUnBEKb6Bqehwir1l7zs7noZXltUxAtFGqw3BsNZag==}
-    engines: {node: '>=20.19'}
-
   tapable@2.3.3:
     resolution: {integrity: sha512-uxc/zpqFg6x7C8vOE7lh6Lbda8eEL9zmVm/PLeTPBRhh1xCgdWaQ+J1CUieGpIfm2HdtsUpRv+HshiasBMcc6A==}
     engines: {node: '>=6'}
@@ -2555,13 +2543,6 @@ snapshots:
       espree: 10.4.0
       estraverse: 5.3.0
       picomatch: 4.0.7
-
-  '@synra/client@0.0.11':
-    dependencies:
-      '@synra/protocol': 0.0.11
-      synra: 0.0.11
-
-  '@synra/protocol@0.0.11': {}
 
   '@types/chai@5.2.3':
     dependencies:
@@ -4126,8 +4107,6 @@ snapshots:
   synckit@0.11.13:
     dependencies:
       '@pkgr/core': 0.3.6
-
-  synra@0.0.11: {}
 
   tapable@2.3.3: {}
 

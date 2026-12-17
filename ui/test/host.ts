@@ -9,6 +9,8 @@ export function hostWith(invoke: (args: Record<string, unknown>) => Promise<unkn
       async actions() { return [{ name: 'touchpad' }] },
     },
     device: {
+      pluginStatus: async () => 'enabled',
+      openPluginSync: async () => undefined,
       list: async () => [computer as unknown as Awaited<ReturnType<TouchpadHost['device']['list']>>[number]],
       send: async () => { throw new Error('unsupported') },
       broadcast: async () => { throw new Error('unsupported') },
@@ -17,6 +19,7 @@ export function hostWith(invoke: (args: Record<string, unknown>) => Promise<unkn
       supported: [],
     },
     env: {
+      webview: () => ({ kind: 'android-webview', version: null }),
       hostKind: () => 'mobile',
       platform: () => 'android',
       locale: () => 'zh-CN',

@@ -12,6 +12,29 @@ afterEach(() => {
   localStorage.clear()
 })
 
+it('checks the pointer grant only for the selected PC without starting a session', async () => {
+  let connections = 0
+  const host = hostWith(async () => {
+    connections++
+  })
+  const queries: unknown[] = []
+  host.device.pluginStatus = async (id, cap) => {
+    queries.push([id, cap])
+    return 'permissionRequired'
+  }
+  wrapper = mount(App, { props: { host } })
+  await flushPromises()
+  expect(queries).toHaveLength(0)
+  await wrapper.get('select').setValue(computer.deviceId)
+  await flushPromises()
+  expect(queries).toEqual([[computer.deviceId, 'platform:control-pointer']])
+  expect(wrapper.text()).toContain('控制鼠标')
+  const connect = wrapper.get('.connection-row button')
+  expect(connect.attributes('disabled')).toBeDefined()
+  await connect.trigger('click')
+  expect(connections).toBe(0)
+})
+
 it('offers an explicit computer selection, disabled pad and the five real gestures', async () => {
   wrapper = mount(App, { attachTo: document.body, props: { host: hostWith(async () => ({ phase: 'pending', session: 'owned' })) } })
   await flushPromises()
