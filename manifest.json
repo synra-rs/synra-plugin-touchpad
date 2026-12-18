@@ -18,6 +18,8 @@
       "stateful": true
     },
     "view": {
+      "protocol": 1,
+      "components": { "mobile": ["gestureSurface"] },
       "entry": "touchpad",
       "bindings": ["select", "prev", "next", "connect", "back", "stop"]
     }
