@@ -1,8 +1,0 @@
-{
-  "name": "synra-plugin-touchpad-workspace",
-  "type": "module",
-  "private": true,
-  "packageManager": "pnpm@12.14.0",
-  "scripts": { "build": "pnpm --filter @synra-plugin/touchpad-ui build", "check": "pnpm --filter @synra-plugin/touchpad-ui check", "test": "pnpm --filter @synra-plugin/touchpad-ui test", "lint": "eslint ." },
-  "devDependencies": { "@antfu/eslint-config": "9.5.1", "eslint": "10.12.0" }
-}

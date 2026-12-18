@@ -1,183 +1,141 @@
-//! The stateful headless boundary: the UI supplies contacts, never native mouse commands.
+//! A foreground page owns one connection. Only accepted native samples can emit frames.
 use crate::gestures::{Contact, Point, Recognizer};
-use serde::Deserialize;
 use serde_json::{Value, json};
+use synra_plugin_sdk::gestures::{Contacts, GestureBatch, GestureSample, SampleKind};
 
-#[derive(Deserialize)]
-#[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
-enum Request {
-    Connect { target: String },
-    Frames { frames: Vec<Sample> },
-    Status,
-    Cancel,
-    Disconnect,
-}
+pub(crate) const SURFACE: u32 = 4;
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Sample {
-    now_ms: u64,
-    sample_id: Option<u64>,
-    contacts: Vec<Touch>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Touch {
-    id: u32,
-    x: f64,
-    y: f64,
-}
-
-/// One plugin instance owns one controller and recognizer. Neither survives a new connection.
-#[derive(Default)]
-pub struct Touchpad {
+pub(crate) struct Touchpad {
+    pub target: String,
+    pub name: String,
+    session: String,
     recognizer: Recognizer,
-    session: Option<String>,
+    generation: Option<u64>,
+    last_id: u64,
+    last_us: u64,
+    closed: bool,
 }
+
+type Reply = Result<Value, String>;
 
 impl Touchpad {
-    /// Run one declared action over the host's gated input channel.
-    /// # Errors
-    /// Refuses malformed frames, missing sessions and host failures without inventing success.
-    pub fn invoke(
-        &mut self,
-        args: &str,
-        mut channel: impl FnMut(Value) -> Result<Value, String>,
-    ) -> Result<Value, String> {
-        if args.len() > 4096 {
-            self.disconnect(&mut channel);
-            return Err("touch frame too large".to_owned());
-        }
-        let request: Request = match serde_json::from_str(args) {
-            Ok(request) => request,
-            Err(error) => {
-                self.disconnect(&mut channel);
-                return Err(error.to_string());
-            }
-        };
-        match request {
-            Request::Connect { target } => {
-                self.disconnect(&mut channel);
-                let state = channel(json!({"op":"open", "target":target}))?;
-                let session = state
-                    .get("session")
-                    .and_then(Value::as_str)
-                    .filter(|id| !id.is_empty())
-                    .ok_or_else(|| "the host returned no input handle".to_owned())?;
-                self.session = Some(session.to_owned());
-                Ok(state)
-            }
-            Request::Status => self.status(&mut channel),
-            Request::Disconnect => {
-                self.disconnect(&mut channel);
-                Ok(json!({"phase":"idle"}))
-            }
-            Request::Cancel => {
-                let commands = self.recognizer.cancel().commands;
-                if !commands.is_empty() {
-                    return self.send(json!(commands), None, &mut channel);
-                }
-                self.status(&mut channel)
-            }
-            Request::Frames { frames } => self.frames(frames, &mut channel),
-        }
-    }
-
-    // One WebView round trip can carry several already queued samples. The recognizer
-    // still sees every timestamp and contact transition, including releases.
-    fn frames(
-        &mut self,
-        frames: Vec<Sample>,
-        channel: &mut impl FnMut(Value) -> Result<Value, String>,
-    ) -> Result<Value, String> {
-        if !(1..=8).contains(&frames.len()) {
-            self.disconnect(channel);
-            return Err("expected one to eight touch samples".to_owned());
-        }
-        let mut state = None;
-        let mut receipts = Vec::new();
-        for sample in frames {
-            let contacts: Vec<_> = sample
-                .contacts
-                .into_iter()
-                .map(|touch| Contact {
-                    id: touch.id,
-                    position: Point {
-                        x: touch.x,
-                        y: touch.y,
-                    },
-                })
-                .collect();
-            let step = self.recognizer.update(sample.now_ms, &contacts);
-            if let Some(refusal) = step.refusal {
-                if !step.commands.is_empty() {
-                    let _ = self.send(json!(step.commands), sample.sample_id, channel);
-                }
-                self.disconnect(channel);
-                return Err(format!("touch gesture refused: {refusal:?}"));
-            }
-            if step.commands.is_empty() {
-                continue;
-            }
-            let mut reply = self.send(json!(step.commands), sample.sample_id, channel)?;
-            if let Some(Value::Array(rows)) = reply.get_mut("receipts") {
-                receipts.append(rows);
-            }
-            let active = reply["phase"] == "active";
-            state = Some(reply);
-            if !active {
-                break;
-            }
-        }
-        let mut state = match state {
-            Some(reply) => reply,
-            None => self.status(channel)?,
-        };
-        if !receipts.is_empty() {
-            state["receipts"] = Value::Array(receipts);
-        }
-        if let Some(deadline) = self.recognizer.hold_deadline()
-            && let Some(fields) = state.as_object_mut()
+    pub fn connect(
+        target: String,
+        name: String,
+        mut channel: impl FnMut(Value) -> Reply,
+    ) -> Result<Self, String> {
+        let state = channel(json!({"op":"open", "target":target}))?;
+        let session = state["session"]
+            .as_str()
+            .filter(|id| !id.is_empty())
+            .ok_or("missing session")?
+            .to_owned();
+        if !matches!(
+            state["phase"].as_str(),
+            Some("pending" | "allowed" | "active")
+        ) || state["target"] != target
         {
-            fields.insert("holdUntilMs".to_owned(), deadline.into());
-        }
-        Ok(state)
-    }
-
-    fn status(
-        &self,
-        channel: &mut impl FnMut(Value) -> Result<Value, String>,
-    ) -> Result<Value, String> {
-        match &self.session {
-            Some(session) => channel(json!({"op":"status","session":session})),
-            None => Ok(json!({"phase":"idle"})),
-        }
-    }
-
-    fn send(
-        &self,
-        commands: Value,
-        sample_id: Option<u64>,
-        channel: &mut impl FnMut(Value) -> Result<Value, String>,
-    ) -> Result<Value, String> {
-        let session = self
-            .session
-            .as_ref()
-            .ok_or_else(|| "no input session".to_owned())?;
-        let mut frame = json!({"op":"frame","session":session,"commands":commands});
-        if let Some(id) = sample_id {
-            frame["sampleId"] = id.into();
-        }
-        channel(frame)
-    }
-
-    /// Stop without relying on a final up; the receiving host owns independent lease cleanup.
-    pub fn disconnect(&mut self, channel: &mut impl FnMut(Value) -> Result<Value, String>) {
-        if let Some(session) = self.session.take() {
             let _ = channel(json!({"op":"close","session":session}));
+            return Err("unexpected connection state".into());
         }
-        self.recognizer = Recognizer::default();
+        Ok(Self {
+            target,
+            name,
+            session,
+            recognizer: Recognizer::default(),
+            generation: None,
+            last_id: 0,
+            last_us: 0,
+            closed: false,
+        })
+    }
+
+    pub fn disconnect(&mut self, mut channel: impl FnMut(Value) -> Reply) {
+        if !self.closed {
+            self.closed = true;
+            self.recognizer = Recognizer::default();
+            let _ = channel(json!({"op":"close","session":self.session}));
+        }
+    }
+
+    pub fn active_capture(&self) -> bool {
+        !self.closed && self.generation.is_some()
+    }
+
+    pub fn consume(
+        &mut self,
+        batch: GestureBatch,
+        mut channel: impl FnMut(Value) -> Reply,
+    ) -> Result<Option<u64>, String> {
+        if self.closed {
+            return Err("closed".into());
+        }
+        let result = self.process(batch, &mut channel);
+        if result.is_err() {
+            self.disconnect(channel);
+        }
+        result
+    }
+
+    fn process(
+        &mut self,
+        batch: GestureBatch,
+        channel: &mut impl FnMut(Value) -> Reply,
+    ) -> Result<Option<u64>, String> {
+        if batch.node != SURFACE
+            || batch.generation == 0
+            || self.generation.is_some_and(|id| id != batch.generation)
+            || !(1..=8).contains(&batch.samples.len())
+        {
+            return Err("invalid capture".into());
+        }
+        self.generation = Some(batch.generation);
+        for sample in batch.samples {
+            if self.last_id.checked_add(1) != Some(sample.first_id)
+                || sample.id < sample.first_id
+                || sample.time_us < self.last_us
+                || (self.last_id == 0 && !matches!(sample.kind, SampleKind::Down))
+            {
+                return Err("stale sample".into());
+            }
+            self.last_id = sample.id;
+            self.last_us = sample.time_us;
+            self.sample(sample, channel)?;
+        }
+        Ok(self
+            .recognizer
+            .hold_deadline()
+            .and_then(|ms| ms.checked_mul(1000)))
+    }
+
+    fn sample(
+        &mut self,
+        sample: GestureSample,
+        channel: &mut impl FnMut(Value) -> Reply,
+    ) -> Result<(), String> {
+        let contact = |p: synra_plugin_sdk::gestures::Contact| Contact {
+            id: p.id,
+            position: Point { x: p.x, y: p.y },
+        };
+        let ms = sample.time_us / 1000;
+        let step = match sample.points {
+            Contacts::Empty => self.recognizer.update(ms, &[]),
+            Contacts::One(p) => self.recognizer.update(ms, &[contact(p)]),
+            Contacts::Two((a, b)) => self.recognizer.update(ms, &[contact(a), contact(b)]),
+        };
+        // A refusal can itself contain a release. Deliver that first, then close.
+        if !step.commands.is_empty() {
+            let result = channel(json!({
+                "op":"frame", "session":self.session, "commands":step.commands, "sampleId":sample.id,
+            }))?;
+            if result["phase"] != "active" || result["session"] != self.session {
+                return Err("input stopped".into());
+            }
+        }
+        if step.refusal.is_some() {
+            return Err("gesture refused".into());
+        }
+        Ok(())
     }
 }
 

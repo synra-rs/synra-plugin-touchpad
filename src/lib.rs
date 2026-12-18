@@ -5,5 +5,8 @@
 #[cfg(target_arch = "wasm32")]
 mod guest;
 
-pub mod controller;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod controller;
 pub mod gestures;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod page;

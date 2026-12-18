@@ -1,9 +1,0 @@
-minimumReleaseAgeExcludePrune: true
-trustPolicy: no-downgrade
-shellEmulator: true
-
-packages:
-  - ui
-
-allowBuilds:
-  esbuild: true

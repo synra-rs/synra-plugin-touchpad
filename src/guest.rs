@@ -1,78 +1,164 @@
-//! Stateful gesture actions; only Wasm can call the gated input-session host import.
-use crate::controller::Touchpad;
+//! Each component instance holds only its own foreground page.
+use crate::page::Page;
 use serde_json::Value;
-use std::sync::{Mutex, OnceLock};
-use synra_plugin_sdk::{Error, Outcome, exports, host};
+use std::cell::RefCell;
+use synra_plugin_sdk::{
+    Error, Outcome, exports,
+    gestures::{self, GestureBatch},
+    host,
+    views::{self, Interaction, ViewContext, ViewEffect, ViewError, ViewTree},
+};
 
-static CONTROLLER: OnceLock<Mutex<Touchpad>> = OnceLock::new();
+thread_local! {
+    static PAGE: RefCell<Option<Page>> = const { RefCell::new(None) };
+}
+
+const LAST: &str = "last-computer";
 struct Plugin;
 
 fn channel(request: Value) -> Result<Value, String> {
     match host::input_session(&request.to_string()) {
         Outcome::Ok(json) => serde_json::from_str(&json).map_err(|error| error.to_string()),
-        Outcome::Err(error) => Err(format!("{}: {}", error.code, error.message)),
+        Outcome::Err(error) => Err(error.code),
     }
 }
 
-fn failed(message: String) -> Outcome {
+fn remembered() -> Option<String> {
+    if host::env_can("storage:local:read")
+        && let Outcome::Ok(raw) = host::storage_get(LAST)
+    {
+        return serde_json::from_str(&raw).ok();
+    }
+    None
+}
+
+fn render(page: &mut Page) -> ViewTree {
+    if page.mobile && page.pad.is_none() {
+        page.update(host::device_list().ok());
+    }
+    page.tree(!page.mobile && host::env_can("platform:control-pointer"))
+}
+
+impl views::Guest for Plugin {
+    fn open(context: ViewContext) -> Result<ViewTree, ViewError> {
+        PAGE.with_borrow_mut(|slot| {
+            if context.entry != "touchpad" || slot.is_some() {
+                return Err(ViewError::Unavailable);
+            }
+            let mobile = match host::env_host_kind().as_str() {
+                "mobile" => true,
+                "desktop" => false,
+                _ => return Err(ViewError::Unavailable),
+            };
+            let page = slot.insert(Page::new(
+                context.id,
+                mobile,
+                if mobile { remembered() } else { None },
+            ));
+            Ok(render(page))
+        })
+    }
+
+    fn read(id: u64) -> Result<ViewTree, ViewError> {
+        PAGE.with_borrow_mut(|slot| {
+            slot.as_mut()
+                .filter(|page| page.id == id)
+                .map(render)
+                .ok_or(ViewError::Stale)
+        })
+    }
+
+    fn interact(event: Interaction) -> Result<ViewEffect, ViewError> {
+        PAGE.with_borrow_mut(|slot| {
+            slot.as_mut()
+                .ok_or(ViewError::Stale)?
+                .interact(event, channel)
+        })
+    }
+
+    fn close(id: u64) {
+        // Closing a view is pure. The host stops the connection independently.
+        PAGE.with_borrow_mut(|slot| {
+            if slot.as_ref().is_some_and(|page| page.id == id) {
+                *slot = None;
+            }
+        });
+    }
+}
+
+impl gestures::Guest for Plugin {
+    fn sample(batch: GestureBatch) -> Result<Option<u64>, ViewError> {
+        PAGE.with_borrow_mut(|slot| {
+            let page = slot
+                .as_mut()
+                .filter(|p| p.id == batch.view_id)
+                .ok_or(ViewError::Stale)?;
+            let pad = page.pad.as_mut().ok_or(ViewError::Stale)?;
+            let first = !pad.active_capture();
+            let deadline = pad
+                .consume(batch, channel)
+                .map_err(|_| ViewError::Rejected)?;
+            // Only an approved connection can receive samples. A candidate never opens a session.
+            if first && page.remembered.as_ref() != Some(&pad.target) {
+                page.remembered = Some(pad.target.clone());
+                if host::env_can("storage:local:write")
+                    && let Ok(value) = serde_json::to_string(&pad.target)
+                {
+                    let _ = host::storage_set(LAST, &value);
+                }
+            }
+            Ok(deadline)
+        })
+    }
+}
+
+fn ok() -> Outcome {
+    Outcome::Ok(String::new())
+}
+
+impl exports::synra::plugin::lifecycle::Guest for Plugin {
+    fn activate(_: String) -> Outcome {
+        ok()
+    }
+    fn deactivate() {
+        PAGE.with_borrow_mut(|slot| {
+            if let Some(mut pad) = slot.take().and_then(|page| page.pad) {
+                pad.disconnect(channel);
+            }
+        });
+    }
+    fn migrate(_: String, _: String) -> Outcome {
+        ok()
+    }
+    fn on_tick(_: String) -> Outcome {
+        ok()
+    }
+    fn on_event(_: String) -> Outcome {
+        ok()
+    }
+}
+
+fn refused() -> Outcome {
     Outcome::Err(Error {
-        code: "inputFailed".to_owned(),
-        message,
+        code: "actionNotFound".to_owned(),
+        message: "Touchpad requires a native foreground surface".to_owned(),
         details: None,
     })
 }
 
-impl exports::synra::plugin::lifecycle::Guest for Plugin {
-    fn activate(_config_json: String) -> Outcome {
-        CONTROLLER.get_or_init(|| Mutex::new(Touchpad::default()));
-        host::action_declare(
-            "touchpad",
-            r#"{"type":"object","properties":{"op":{"type":"string"}},"required":["op"]}"#,
-        )
-    }
-    fn deactivate() {
-        if let Some(controller) = CONTROLLER.get()
-            && let Ok(mut controller) = controller.lock()
-        {
-            controller.disconnect(&mut channel);
-        }
-    }
-    fn migrate(_from: String, _to: String) -> Outcome {
-        Outcome::Ok(String::new())
-    }
-    fn on_tick(_tick: String) -> Outcome {
-        Outcome::Ok(String::new())
-    }
-    fn on_event(_event: String) -> Outcome {
-        failed("no event handler".to_owned())
-    }
-}
-
 impl exports::synra::plugin::share::Guest for Plugin {
-    fn can_handle(_item: String) -> String {
+    fn can_handle(_: String) -> String {
         r#"{"handled":false}"#.to_owned()
     }
-    fn execute(_action: String, _args: String) -> Outcome {
-        failed("no share action".to_owned())
+    fn execute(_: String, _: String) -> Outcome {
+        refused()
     }
 }
 
 impl exports::synra::plugin::actions::Guest for Plugin {
-    fn invoke(name: String, args: String) -> Outcome {
-        if name != "touchpad" {
-            return failed("unknown action".to_owned());
-        }
-        let controller = CONTROLLER
-            .get_or_init(|| Mutex::new(Touchpad::default()))
-            .lock();
-        let Ok(mut controller) = controller else {
-            return failed("controller state is unavailable".to_owned());
-        };
-        match controller.invoke(&args, channel) {
-            Ok(value) => Outcome::Ok(value.to_string()),
-            Err(reason) => failed(reason),
-        }
+    fn invoke(_: String, _: String) -> Outcome {
+        refused()
     }
 }
 
-synra_plugin_sdk::export!(Plugin);
+synra_plugin_sdk::export!(Plugin, views, gestures);

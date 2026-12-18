@@ -1,7 +1,7 @@
 //! Pure gesture recognition. Commands describe intent, not successful native input.
 //!
 //! Feed complete contact snapshots, including stationary frames while holding a second tap.
-//! Coordinates and timestamps use one controller's CSS pixels and monotonic milliseconds.
+//! Coordinates and timestamps use one controller's logical pixels and monotonic milliseconds.
 //! Dispatch every returned command in order, including cleanup commands on refused frames.
 
 mod recognize;
@@ -15,17 +15,17 @@ pub const TAP_MS: u64 = 250;
 pub const DOUBLE_TAP_MS: u64 = 300;
 /// Stationary hold on a second tap before starting a drag.
 pub const DRAG_HOLD_MS: u64 = 120;
-/// Movement needed to distinguish motion from tap jitter, in CSS pixels.
+/// Movement needed to distinguish motion from tap jitter, in logical pixels.
 pub const MOTION_PX: f64 = 8.0;
-/// Maximum separation of the two taps starting a drag, in CSS pixels.
+/// Maximum separation of the two taps starting a drag, in logical pixels.
 pub const DOUBLE_TAP_PX: f64 = 24.0;
 
 /// A point in the touch surface's coordinate system.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Point {
-    /// Horizontal position in CSS pixels.
+    /// Horizontal position in logical pixels.
     pub x: f64,
-    /// Vertical position in CSS pixels.
+    /// Vertical position in logical pixels.
     pub y: f64,
 }
 
@@ -51,11 +51,11 @@ pub struct Contact {
     pub position: Point,
 }
 
-/// An ordered intention for the future authenticated input session.
+/// An ordered intention for the approved input session.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Command {
-    /// Relative cursor displacement in CSS pixels, before host sensitivity scaling.
+    /// Relative cursor displacement in logical pixels, before host sensitivity scaling.
     Move { dx: f64, dy: f64 },
     /// Relative two-finger centroid displacement; scroll direction is applied by the host.
     Scroll { dx: f64, dy: f64 },
