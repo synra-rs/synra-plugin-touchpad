@@ -1,6 +1,6 @@
 use super::*;
 use serde_json::json;
-use synra_plugin_sdk::{DevicePlatform, views::ViewControl};
+use synra_plugin_sdk::{DeviceKind, DevicePlatform, views::ViewControl};
 
 fn peer(n: u32, online: bool) -> DeviceTarget {
     DeviceTarget {

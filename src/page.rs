@@ -2,20 +2,17 @@
 use crate::controller::{SURFACE, Touchpad};
 use serde_json::Value;
 use synra_plugin_sdk::{
-    DeviceKind, DeviceTarget,
+    DeviceTarget,
+    devices::DesktopPicker,
     views::{Interaction, ViewEffect, ViewError, ViewInput, ViewNode as Node, ViewTree},
 };
-
-const PAGE_SIZE: usize = 6;
 
 pub(crate) struct Page {
     pub id: u64,
     pub mobile: bool,
     pub pad: Option<Touchpad>,
     pub remembered: Option<String>,
-    selected: Option<String>,
-    devices: Vec<DeviceTarget>,
-    offset: usize,
+    devices: DesktopPicker,
     request: u64,
     notice: Option<&'static str>,
 }
@@ -27,36 +24,24 @@ impl Page {
             mobile,
             remembered,
             pad: None,
-            selected: None,
-            devices: vec![],
-            offset: 0,
+            devices: DesktopPicker::default(),
             request: 0,
             notice: None,
         }
     }
 
     pub fn update(&mut self, devices: Option<Vec<DeviceTarget>>) {
-        if devices.is_none() {
+        let denied = devices.is_none();
+        let lost = self.devices.update(devices.unwrap_or_default());
+        if denied {
             self.notice = Some("请先允许插件查看已配对的设备");
-        }
-        self.devices = devices
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|d| matches!(d.kind, DeviceKind::Desktop))
-            .collect();
-        if self.offset >= self.devices.len() {
-            self.offset = 0;
-        }
-        if self.selected.is_some() && self.target().is_none() {
-            self.selected = None;
+        } else if lost {
             self.notice = Some("所选电脑已离线或移除，请重新选择");
         }
     }
 
     fn target(&self) -> Option<&DeviceTarget> {
-        self.devices
-            .iter()
-            .find(|d| d.online && self.selected.as_ref() == Some(&d.id))
+        self.devices.online()
     }
 
     pub fn interact(
@@ -72,21 +57,16 @@ impl Page {
             return Err(ViewError::Rejected);
         }
         self.notice = None;
-        let picking = self.selected.is_none() && self.pad.is_none();
+        let picking = self.target().is_none() && self.pad.is_none();
         match (event.node, event.binding.as_str()) {
             (10..=15, "select") if picking => {
-                let device = self
-                    .devices
-                    .get(self.offset + (event.node - 10) as usize)
-                    .filter(|d| d.online)
-                    .ok_or(ViewError::Stale)?;
-                self.selected = Some(device.id.clone());
+                self.devices
+                    .select((event.node - 10) as usize)
+                    .map_err(|_| ViewError::Stale)?;
             }
-            (16, "prev") if picking && self.offset >= PAGE_SIZE => self.offset -= PAGE_SIZE,
-            (17, "next") if picking && self.offset + PAGE_SIZE < self.devices.len() => {
-                self.offset += PAGE_SIZE
-            }
-            (20, "back") if self.pad.is_none() && !picking => self.selected = None,
+            (16, "prev") if picking => self.devices.turn(false)?,
+            (17, "next") if picking => self.devices.turn(true)?,
+            (20, "back") if self.pad.is_none() && !picking => self.devices.deselect(),
             (21, "connect") if self.pad.is_none() => {
                 let d = self.target().ok_or(ViewError::Stale)?;
                 match Touchpad::connect(d.id.clone(), label(d), channel) {
@@ -96,7 +76,7 @@ impl Page {
             }
             (22, "stop") => {
                 self.pad.take().ok_or(ViewError::Stale)?.disconnect(channel);
-                self.selected = None;
+                self.devices.deselect();
             }
             _ => return Err(ViewError::Rejected),
         }
@@ -149,13 +129,7 @@ impl Page {
                 "选择要控制的电脑"
             },
         ));
-        for (i, d) in self
-            .devices
-            .iter()
-            .skip(self.offset)
-            .take(PAGE_SIZE)
-            .enumerate()
-        {
+        for (i, d) in self.devices.visible().iter().enumerate() {
             let state = if !d.online {
                 "离线"
             } else if self.remembered.as_ref() == Some(&d.id) {
@@ -170,10 +144,10 @@ impl Page {
                 d.online,
             ));
         }
-        if self.offset >= PAGE_SIZE {
+        if self.devices.can_turn(false) {
             nodes.push(Node::button(16, "上一页", "prev", true));
         }
-        if self.offset + PAGE_SIZE < self.devices.len() {
+        if self.devices.can_turn(true) {
             nodes.push(Node::button(17, "下一页", "next", true));
         }
     }
