@@ -1,7 +1,7 @@
 {
   "$schema": "https://synra-app.dev/schema/manifest/v1.json",
   "id": "@synra-plugin/touchpad",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "title": "Synra Touchpad",
   "description": "Phone touchpad for an explicitly authorized desktop.",
   "publisher": {
@@ -21,7 +21,7 @@
       "protocol": 1,
       "components": { "mobile": ["gestureSurface"] },
       "entry": "touchpad",
-      "bindings": ["select", "prev", "next", "connect", "back", "stop"]
+      "bindings": ["select", "prev", "next", "connect", "back", "stop", "checkSetup", "syncPlugin"]
     }
   },
   "capabilities": [

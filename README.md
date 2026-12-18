@@ -5,8 +5,17 @@ The plugin `@synra-plugin/touchpad` provides a native view and a Rust/Wasm gestu
 The host handles the connection, computer consent and native input.
 
 The current development build has been tested with synthetic traces, the real Wasm
-component and a loopback recording receiver. Android foreground capture and live
-control still require host integration and physical-device checks.
+component and a loopback recording receiver. Android foreground capture is integrated.
+Pointer output and live control still need physical-device checks.
+
+## Check the computer
+
+After selecting a computer, tap **检查对端安装与权限…** to check Touchpad and
+its pointer permission. This opens no input session. A missing installation
+offers a separate sync review. The computer still needs to accept the package,
+install it, authorize it and enable it. A timeout leaves the result unknown.
+Return to the controls and request a session explicitly. The check is unavailable
+during capture and does not replace approval on the computer.
 
 ## Gestures
 

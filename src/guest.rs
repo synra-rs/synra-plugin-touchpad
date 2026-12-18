@@ -35,6 +35,9 @@ fn remembered() -> Option<String> {
 fn render(page: &mut Page) -> ViewTree {
     if page.mobile && page.pad.is_none() {
         page.update(host::device_list().ok());
+        if let Some(check) = &mut page.check {
+            check.refresh(host::env_monotonic_ms());
+        }
     }
     page.tree(!page.mobile && host::env_can("platform:control-pointer"))
 }
@@ -133,8 +136,29 @@ impl exports::synra::plugin::lifecycle::Guest for Plugin {
     fn on_tick(_: String) -> Outcome {
         ok()
     }
-    fn on_event(_: String) -> Outcome {
-        ok()
+    fn on_event(raw: String) -> Outcome {
+        PAGE.with_borrow_mut(|slot| {
+            let Some(check) = slot.as_mut().and_then(|page| page.check.as_mut()) else {
+                return ok();
+            };
+            let Ok(event) = serde_json::from_str::<Value>(&raw) else {
+                return Outcome::Err(Error {
+                    code: "badArgument".into(),
+                    message: "invalid lifecycle event".into(),
+                    details: None,
+                });
+            };
+            if event["event"] == "_synra.plugin.status.checked"
+                && !check.receive(&event, host::env_monotonic_ms())
+            {
+                return Outcome::Err(Error {
+                    code: "stale".into(),
+                    message: "no matching Touchpad check".into(),
+                    details: None,
+                });
+            }
+            ok()
+        })
     }
 }
 

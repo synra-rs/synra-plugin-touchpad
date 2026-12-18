@@ -1,6 +1,6 @@
 [package]
 name = "synra-plugin-touchpad"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"
@@ -16,7 +16,7 @@ crate-type = [
 ]
 
 [dependencies]
-synra-plugin-sdk = { git = "https://github.com/synra-rs/synra-core.git", rev = "c24169f9c5aa957c11d43c832669438cdfcfb2d8" }
+synra-plugin-sdk = { git = "https://github.com/synra-rs/synra-core.git", rev = "5c8688f63334c32fd4e0d24b382e875b75351b0b", features = ["peer-check"] }
 serde = { version = "1", features = [ "derive" ] }
 serde_json = "1"
 

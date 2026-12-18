@@ -4,6 +4,7 @@ use serde_json::Value;
 use synra_plugin_sdk::{
     DeviceTarget,
     devices::DesktopPicker,
+    peer_check::PeerCheck,
     views::{Interaction, ViewEffect, ViewError, ViewInput, ViewNode as Node, ViewTree},
 };
 
@@ -13,6 +14,7 @@ pub(crate) struct Page {
     pub pad: Option<Touchpad>,
     pub remembered: Option<String>,
     devices: DesktopPicker,
+    pub check: Option<PeerCheck>,
     request: u64,
     notice: Option<&'static str>,
 }
@@ -25,6 +27,7 @@ impl Page {
             remembered,
             pad: None,
             devices: DesktopPicker::default(),
+            check: None,
             request: 0,
             notice: None,
         }
@@ -33,6 +36,9 @@ impl Page {
     pub fn update(&mut self, devices: Option<Vec<DeviceTarget>>) {
         let denied = devices.is_none();
         let lost = self.devices.update(devices.unwrap_or_default());
+        if denied || lost {
+            self.check = None;
+        }
         if denied {
             self.notice = Some("请先允许插件查看已配对的设备");
         } else if lost {
@@ -57,6 +63,14 @@ impl Page {
             return Err(ViewError::Rejected);
         }
         self.notice = None;
+        if let Some(check) = &mut self.check {
+            if (event.node, event.binding.as_str()) == (25, "back") {
+                self.check = None;
+                return Ok(ViewEffect::Refresh);
+            }
+            let peer = self.devices.online().ok_or(ViewError::Stale)?;
+            return check.interact(&peer.id, event.node, &event.binding);
+        }
         let picking = self.target().is_none() && self.pad.is_none();
         match (event.node, event.binding.as_str()) {
             (10..=15, "select") if picking => {
@@ -67,6 +81,16 @@ impl Page {
             (16, "prev") if picking => self.devices.turn(false)?,
             (17, "next") if picking => self.devices.turn(true)?,
             (20, "back") if self.pad.is_none() && !picking => self.devices.deselect(),
+            (120, "checkSetup") if self.pad.is_none() => {
+                let d = self.target().ok_or(ViewError::Stale)?;
+                let (check, effect) = PeerCheck::begin(
+                    &d.id,
+                    "Touchpad",
+                    &[("指针控制", "platform:control-pointer")],
+                );
+                self.check = Some(check);
+                return Ok(effect);
+            }
             (21, "connect") if self.pad.is_none() => {
                 let d = self.target().ok_or(ViewError::Stale)?;
                 match Touchpad::connect(d.id.clone(), label(d), channel) {
@@ -106,12 +130,18 @@ impl Page {
                 "单指移动或轻点，双指滚动或右击。双击后按住可拖拽。",
             ));
         } else if let Some(d) = self.target() {
-            nodes.push(Node::text(
-                3,
-                format!("请求控制 {}？请在电脑上核对本次请求。", label(d)),
-            ));
-            nodes.push(Node::button(21, "请求控制", "connect", true));
-            nodes.push(Node::button(20, "更换电脑", "back", true));
+            if let Some(check) = &self.check {
+                nodes.push(Node::status(3, format!("目标电脑 · {}", label(d))));
+                check.render(&mut nodes);
+            } else {
+                nodes.push(Node::text(
+                    3,
+                    format!("请求控制 {}？请在电脑上核对本次请求。", label(d)),
+                ));
+                nodes.push(Node::button(21, "请求控制", "connect", true));
+                nodes.push(Node::button(20, "更换电脑", "back", true));
+                nodes.push(PeerCheck::entry());
+            }
         } else {
             self.picker(&mut nodes);
         }

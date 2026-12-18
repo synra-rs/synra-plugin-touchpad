@@ -34,6 +34,7 @@ fn remembered_peer_is_only_a_hint_and_connection_requires_a_second_press() {
     assert!(page.target().is_none());
     assert!(page.interact(press(1, 21, "connect"), no_effect).is_err());
     assert!(page.interact(press(2, 10, "select"), no_effect).is_ok());
+    assert!(page.tree(false).nodes.iter().any(|node| node.id == 120));
     assert!(page.interact(press(2, 21, "connect"), no_effect).is_err());
     let mut calls = Vec::new();
     let mut channel = |msg: Value| {
@@ -42,6 +43,7 @@ fn remembered_peer_is_only_a_hint_and_connection_requires_a_second_press() {
     };
     assert!(page.interact(press(3, 21, "connect"), &mut channel).is_ok());
     let tree = page.tree(false);
+    assert!(!tree.nodes.iter().any(|node| node.id == 120));
     assert!(
         tree.nodes
             .iter()
