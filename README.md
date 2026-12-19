@@ -2,7 +2,7 @@
 
 Use your phone as a touchpad for a computer running Synra.
 The plugin `@synra-plugin/touchpad` provides a native view and a Rust/Wasm gesture recognizer.
-The host handles the connection, computer consent and native input.
+The host handles the connection, local permissions and native input.
 
 The current development build has been tested with synthetic traces, the real Wasm
 component and a loopback recording receiver. Android foreground capture is integrated.
@@ -12,10 +12,10 @@ Pointer output and live control still need physical-device checks.
 
 After selecting a computer, tap **检查对端安装与权限…** to check Touchpad and
 its pointer permission. This opens no input session. A missing installation
-offers a separate sync review. The computer still needs to accept the package,
-install it, authorize it and enable it. A timeout leaves the result unknown.
+offers a sync request. Accepting installs and enables the plugin with available
+permissions on that computer. A timeout leaves the result unknown.
 Return to the controls and request a session explicitly. The check is unavailable
-during capture and does not replace approval on the computer.
+during capture.
 
 ## Gestures
 
@@ -32,14 +32,14 @@ Windows is the current native pointer receiver. Other receiving platforms explic
 ## Intended connection flow
 
 1. Use the same freshly built Touchpad package in both native Synra hosts.
-2. Pair the devices, review the plugin's permissions and enable it.
+2. Pair the devices and confirm installation once on each device.
 3. Open the plugin on the phone, choose an online computer and connect.
-4. Allow this session on the computer before using the touch surface.
+4. Use the touch surface. Press Esc in Synra to stop control.
 
 On the computer, use Stop or Esc to terminate control. Selecting the last used computer still requires an explicit request.
 
-Device pairing, plugin approval and permission grants do not automatically approve a control session.
-The current device link uses plain TCP; use a trusted local network.
+The plugin needs local pointer access and a paired device. No per-session prompt is shown.
+The current device link uses plain TCP. Use a trusted local network.
 
 ## Build and contribute
 

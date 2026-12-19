@@ -116,7 +116,7 @@ impl Page {
             nodes.push(Node::text(
                 3,
                 if can_receive {
-                    "从手机选择本机。每次控制都需要在电脑上确认，按 Esc 可以停止。"
+                    "从手机选择本机即可控制。可在 Synra 中按 Esc 停止。"
                 } else {
                     "本机尚未开放指针接收，请检查系统支持和插件的指针权限。"
                 },
@@ -134,11 +134,8 @@ impl Page {
                 nodes.push(Node::status(3, format!("目标电脑 · {}", label(d))));
                 check.render(&mut nodes);
             } else {
-                nodes.push(Node::text(
-                    3,
-                    format!("请求控制 {}？请在电脑上核对本次请求。", label(d)),
-                ));
-                nodes.push(Node::button(21, "请求控制", "connect", true));
+                nodes.push(Node::text(3, format!("目标电脑 · {}", label(d))));
+                nodes.push(Node::button(21, "开始控制", "connect", true));
                 nodes.push(Node::button(20, "更换电脑", "back", true));
                 nodes.push(PeerCheck::entry());
             }

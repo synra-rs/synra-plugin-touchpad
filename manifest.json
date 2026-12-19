@@ -1,7 +1,7 @@
 {
   "$schema": "https://synra-app.dev/schema/manifest/v1.json",
   "id": "@synra-plugin/touchpad",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "title": "Synra Touchpad",
   "description": "Phone touchpad for an explicitly authorized desktop.",
   "publisher": {
@@ -27,9 +27,9 @@
   "capabilities": [
     { "cap": "device:list", "optional": true, "reason": "显示已配对的电脑，由你选择目标。" },
     { "cap": "event:subscribe:_synra.device.changed", "optional": true, "reason": "在电脑离线或解除配对时刷新列表。" },
-    { "cap": "device:input", "optional": true, "reason": "从手机发起经过电脑端逐次同意的触摸板会话。" },
+    { "cap": "device:input", "optional": true, "reason": "在手机前台控制已授权电脑的指针。" },
     { "cap": "device:send:*", "optional": true, "reason": "向明确选择的已配对电脑发送输入。" },
-    { "cap": "platform:control-pointer", "optional": true, "reason": "仅在电脑端逐次确认后移动、点击、滚动和拖拽鼠标。" },
+    { "cap": "platform:control-pointer", "optional": true, "reason": "允许已配对设备移动、点击、滚动和拖拽鼠标。" },
     { "cap": "storage:local:read", "optional": true, "reason": "在设备列表中标记上一次使用的电脑。" },
     { "cap": "storage:local:write", "optional": true, "reason": "只在开始使用后记住电脑 ID，不保存触摸轨迹。" }
   ],
