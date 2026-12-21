@@ -34,7 +34,7 @@ fn remembered() -> Option<String> {
 
 fn render(page: &mut Page) -> ViewTree {
     if page.mobile && page.pad.is_none() {
-        page.update(host::device_list().ok());
+        page.update(host::device_list().map_err(Into::into));
         if let Some(check) = &mut page.check {
             check.refresh(host::env_monotonic_ms());
         }

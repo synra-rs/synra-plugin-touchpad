@@ -9,7 +9,7 @@ cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
-cargo install synra-plugin-cli --git https://github.com/synra-rs/synra-core.git --rev 5c8688f63334c32fd4e0d24b382e875b75351b0b --locked
+cargo install synra-plugin-cli --git https://github.com/synra-rs/synra-core.git --rev e86f147a20225e4e4e62aeb8ae24b884de35a7f0 --locked
 synra-plugin build
 synra-plugin verify --dir dist
 synra-plugin pack --dir dist --out dist/touchpad.synra

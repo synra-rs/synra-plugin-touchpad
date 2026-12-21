@@ -10,7 +10,6 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  SYNRA_CORE_REVISION: 5c8688f63334c32fd4e0d24b382e875b75351b0b
 
 jobs:
   check:
@@ -23,10 +22,21 @@ jobs:
         with:
           path: plugin
           persist-credentials: false
+      - name: Read the reviewed SDK revision from Cargo.toml
+        id: core
+        shell: python
+        run: |
+          import os, re, tomllib
+          with open("Cargo.toml", "rb") as manifest:
+              sdk = tomllib.load(manifest)["dependencies"]["synra-plugin-sdk"]
+          if sdk["git"] != "https://github.com/synra-rs/synra-core.git" or not re.fullmatch("[a-f0-9]{40}", sdk["rev"]):
+              raise SystemExit("Expected a pinned Synra SDK")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print("revision=" + sdk["rev"], file=output)
       - uses: actions/checkout@v4
         with:
           repository: synra-rs/synra-core
-          ref: ${{ env.SYNRA_CORE_REVISION }}
+          ref: ${{ steps.core.outputs.revision }}
           path: synra-core
           persist-credentials: false
       - name: Install pinned Rust toolchain
@@ -37,7 +47,8 @@ jobs:
       - name: Check SDK and CLI revision alignment
         run: |
           sdk_source=$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[].dependencies[] | select(.name == "synra-plugin-sdk") | .source')
-          test "$sdk_source" = "git+https://github.com/synra-rs/synra-core.git?rev=$SYNRA_CORE_REVISION"
+          cli_revision=$(git -C ../synra-core rev-parse HEAD)
+          test "$sdk_source" = "git+https://github.com/synra-rs/synra-core.git?rev=$cli_revision"
       - name: Check source line limit
         run: cargo run --manifest-path ../synra-core/Cargo.toml --locked -q -p guards -- --lines-only
       - run: cargo fmt --all --check

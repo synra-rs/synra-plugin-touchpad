@@ -3,7 +3,7 @@ use crate::controller::{SURFACE, Touchpad};
 use serde_json::Value;
 use synra_plugin_sdk::{
     DeviceTarget,
-    devices::DesktopPicker,
+    devices::{DesktopPicker, Refresh, RosterError},
     peer_check::PeerCheck,
     views::{Interaction, ViewEffect, ViewError, ViewInput, ViewNode as Node, ViewTree},
 };
@@ -33,15 +33,12 @@ impl Page {
         }
     }
 
-    pub fn update(&mut self, devices: Option<Vec<DeviceTarget>>) {
-        let denied = devices.is_none();
-        let lost = self.devices.update(devices.unwrap_or_default());
-        if denied || lost {
+    pub fn update(&mut self, devices: Result<Vec<DeviceTarget>, RosterError>) {
+        let refresh = self.devices.refresh(devices);
+        if refresh.retired() {
             self.check = None;
         }
-        if denied {
-            self.notice = Some("请先允许插件查看已配对的设备");
-        } else if lost {
+        if refresh == Refresh::Lost {
             self.notice = Some("所选电脑已离线或移除，请重新选择");
         }
     }
@@ -61,6 +58,11 @@ impl Page {
         self.request = event.request;
         if !matches!(event.input, ViewInput::Press) {
             return Err(ViewError::Rejected);
+        }
+        if self.devices.error() == Some(RosterError::Unavailable)
+            && (event.node, event.binding.as_str()) == (29, "retryDevices")
+        {
+            return Ok(ViewEffect::Refresh);
         }
         self.notice = None;
         if let Some(check) = &mut self.check {
@@ -129,6 +131,17 @@ impl Page {
                 5,
                 "单指移动或轻点，双指滚动或右击。双击后按住可拖拽。",
             ));
+        } else if let Some(error) = self.devices.error() {
+            nodes.push(Node::status(
+                3,
+                match error {
+                    RosterError::Denied => "请先允许插件查看已配对的设备",
+                    RosterError::Unavailable => "暂时无法读取设备，请刷新",
+                },
+            ));
+            if error == RosterError::Unavailable {
+                nodes.push(Node::button(29, "刷新设备", "retryDevices", true));
+            }
         } else if let Some(d) = self.target() {
             if let Some(check) = &self.check {
                 nodes.push(Node::status(3, format!("目标电脑 · {}", label(d))));
