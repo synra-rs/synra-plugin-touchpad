@@ -33,13 +33,13 @@ fn remembered() -> Option<String> {
 }
 
 fn render(page: &mut Page) -> ViewTree {
-    if page.mobile && page.pad.is_none() {
+    if page.controller && page.pad.is_none() {
         page.update(host::device_list().map_err(Into::into));
         if let Some(check) = &mut page.check {
             check.refresh(host::env_monotonic_ms());
         }
     }
-    page.tree(!page.mobile && host::env_can("platform:control-pointer"))
+    page.tree(!page.controller && host::env_can("platform:control-pointer"))
 }
 
 impl views::Guest for Plugin {
@@ -48,15 +48,13 @@ impl views::Guest for Plugin {
             if context.entry != "touchpad" || slot.is_some() {
                 return Err(ViewError::Unavailable);
             }
-            let mobile = match host::env_host_kind().as_str() {
-                "mobile" => true,
-                "desktop" => false,
-                _ => return Err(ViewError::Unavailable),
-            };
+            let controller = host::platform_capabilities()
+                .iter()
+                .any(|cap| cap == "device:input");
             let page = slot.insert(Page::new(
                 context.id,
-                mobile,
-                if mobile { remembered() } else { None },
+                controller,
+                if controller { remembered() } else { None },
             ));
             Ok(render(page))
         })
@@ -73,9 +71,8 @@ impl views::Guest for Plugin {
 
     fn interact(event: Interaction) -> Result<ViewEffect, ViewError> {
         PAGE.with_borrow_mut(|slot| {
-            slot.as_mut()
-                .ok_or(ViewError::Stale)?
-                .interact(event, channel)
+            let page = slot.as_mut().ok_or(ViewError::Stale)?;
+            page.interact(event, channel)
         })
     }
 

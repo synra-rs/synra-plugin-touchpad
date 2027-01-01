@@ -79,7 +79,7 @@ fn reordering_or_removing_a_device_cannot_switch_the_target() {
 }
 
 #[test]
-fn only_mobile_pages_can_choose_online_computers() {
+fn only_controllers_select_targets_regardless_of_form_factor() {
     let mut page = Page::new(1, false, None);
     assert!(page.interact(press(1, 10, "select"), no_effect).is_err());
     assert!(
@@ -94,7 +94,8 @@ fn only_mobile_pages_can_choose_online_computers() {
     let mut devices = vec![phone];
     devices.extend((1..=7).map(|n| peer(n, true)));
     page.update(Ok(devices));
+    assert_eq!(page.devices.visible()[0].kind, DeviceKind::Mobile);
     assert!(page.interact(press(1, 17, "next"), no_effect).is_ok());
     assert!(page.interact(press(2, 10, "select"), no_effect).is_ok());
-    assert_eq!(page.target().map(|d| &d.id), Some(&peer(7, true).id));
+    assert_eq!(page.target().map(|d| &d.id), Some(&peer(6, true).id));
 }

@@ -3,30 +3,30 @@ use crate::controller::{SURFACE, Touchpad};
 use serde_json::Value;
 use synra_plugin_sdk::{
     DeviceTarget,
-    devices::{DesktopPicker, Refresh, RosterError},
+    devices::{DevicePicker, Refresh, RosterError},
     peer_check::PeerCheck,
     views::{Interaction, ViewEffect, ViewError, ViewInput, ViewNode as Node, ViewTree},
 };
 
 pub(crate) struct Page {
     pub id: u64,
-    pub mobile: bool,
+    pub controller: bool,
     pub pad: Option<Touchpad>,
     pub remembered: Option<String>,
-    devices: DesktopPicker,
+    devices: DevicePicker,
     pub check: Option<PeerCheck>,
     request: u64,
     notice: Option<&'static str>,
 }
 
 impl Page {
-    pub fn new(id: u64, mobile: bool, remembered: Option<String>) -> Self {
+    pub fn new(id: u64, controller: bool, remembered: Option<String>) -> Self {
         Self {
             id,
-            mobile,
+            controller,
             remembered,
             pad: None,
-            devices: DesktopPicker::default(),
+            devices: DevicePicker::default(),
             check: None,
             request: 0,
             notice: None,
@@ -39,7 +39,7 @@ impl Page {
             self.check = None;
         }
         if refresh == Refresh::Lost {
-            self.notice = Some("所选电脑已离线或移除，请重新选择");
+            self.notice = Some("目标设备已离线或移除，请重新选择");
         }
     }
 
@@ -52,7 +52,7 @@ impl Page {
         event: Interaction,
         channel: impl FnMut(Value) -> Result<Value, String>,
     ) -> Result<ViewEffect, ViewError> {
-        if event.id != self.id || event.request <= self.request || !self.mobile {
+        if event.id != self.id || event.request <= self.request || !self.controller {
             return Err(ViewError::Stale);
         }
         self.request = event.request;
@@ -95,6 +95,13 @@ impl Page {
             }
             (21, "connect") if self.pad.is_none() => {
                 let d = self.target().ok_or(ViewError::Stale)?;
+                #[cfg(target_arch = "wasm32")]
+                if !synra_plugin_sdk::host::env_can("device:input")
+                    || synra_plugin_sdk::devices::require_target(&d.id).is_err()
+                {
+                    self.notice = Some("无法请求控制，请确认目标在线并允许输入和发送消息");
+                    return Ok(ViewEffect::Refresh);
+                }
                 match Touchpad::connect(d.id.clone(), label(d), channel) {
                     Ok(pad) => self.pad = Some(pad),
                     Err(_) => self.notice = Some("无法请求控制，请检查输入和设备发送权限"),
@@ -114,11 +121,11 @@ impl Page {
         if let Some(notice) = self.notice {
             nodes.push(Node::status(2, notice));
         }
-        if !self.mobile {
+        if !self.controller {
             nodes.push(Node::text(
                 3,
                 if can_receive {
-                    "从手机选择本机即可控制。可在 Synra 中按 Esc 停止。"
+                    "在发起端选择本设备并请求控制。按 Esc 可停止。"
                 } else {
                     "本机尚未开放指针接收，请检查系统支持和插件的指针权限。"
                 },
@@ -144,12 +151,12 @@ impl Page {
             }
         } else if let Some(d) = self.target() {
             if let Some(check) = &self.check {
-                nodes.push(Node::status(3, format!("目标电脑 · {}", label(d))));
+                nodes.push(Node::status(3, format!("目标设备 · {}", label(d))));
                 check.render(&mut nodes);
             } else {
-                nodes.push(Node::text(3, format!("目标电脑 · {}", label(d))));
+                nodes.push(Node::text(3, format!("目标设备 · {}", label(d))));
                 nodes.push(Node::button(21, "开始控制", "connect", true));
-                nodes.push(Node::button(20, "更换电脑", "back", true));
+                nodes.push(Node::button(20, "更换设备", "back", true));
                 nodes.push(PeerCheck::entry());
             }
         } else {
@@ -164,9 +171,9 @@ impl Page {
         nodes.push(Node::text(
             3,
             if self.devices.is_empty() {
-                "没有已配对的电脑"
+                "没有已配对的设备"
             } else {
-                "选择要控制的电脑"
+                "选择目标设备"
             },
         ));
         for (i, d) in self.devices.visible().iter().enumerate() {
@@ -194,9 +201,7 @@ impl Page {
 }
 
 fn label(device: &DeviceTarget) -> String {
-    let name: String = device.name.chars().filter(|c| {
-        !c.is_control() && !matches!(c, '\u{061c}'|'\u{200e}'|'\u{200f}'|'\u{2028}'..='\u{202e}'|'\u{2066}'..='\u{2069}')
-    }).take(16).collect();
+    let name = synra_plugin_sdk::devices::label(&device.name, 16);
     format!(
         "{} · {}",
         name.trim(),

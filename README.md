@@ -1,6 +1,6 @@
 # Synra Touchpad
 
-Use your phone as a touchpad for a computer running Synra.
+Use a device with a gesture surface and the input adapter to control a paired pointer receiver.
 The plugin `@synra-plugin/touchpad` provides a native view and a Rust/Wasm gesture recognizer.
 The host handles the connection, local permissions and native input.
 
@@ -8,12 +8,12 @@ The current development build has been tested with synthetic traces, the real Wa
 component and a loopback recording receiver. Android foreground capture is integrated.
 Pointer output and live control still need physical-device checks.
 
-## Check the computer
+## Check the target device
 
-After selecting a computer, tap **检查对端安装与权限…** to check Touchpad and
+After selecting a device, tap **检查对端安装与权限…** to check Touchpad and
 its pointer permission. This opens no input session. A missing installation
 offers a sync request. Accepting installs and enables the plugin with available
-permissions on that computer. A timeout leaves the result unknown.
+permissions on that device. A timeout leaves the result unknown.
 Return to the controls and request a session explicitly. The check is unavailable
 during capture.
 
@@ -33,10 +33,10 @@ Windows is the current native pointer receiver. Other receiving platforms explic
 
 1. Use the same freshly built Touchpad package in both native Synra hosts.
 2. Pair the devices and confirm installation once on each device.
-3. Open the plugin on the phone, choose an online computer and connect.
+3. Open the plugin on the controller, choose an online device and connect.
 4. Use the touch surface. Press Esc in Synra to stop control.
 
-On the computer, use Stop or Esc to terminate control. Selecting the last used computer still requires an explicit request.
+On the receiver, use Stop or Esc to terminate control. Selecting the last used device still requires an explicit request.
 
 The plugin needs local pointer access and a paired device. No per-session prompt is shown.
 The current device link uses plain TCP. Use a trusted local network.

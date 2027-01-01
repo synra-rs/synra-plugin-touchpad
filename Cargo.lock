@@ -196,7 +196,7 @@ dependencies = [
 [[package]]
 name = "synra-plugin-sdk"
 version = "0.2.0"
-source = "git+https://github.com/synra-rs/synra-core.git?rev=97c2cd764bec5d1f32b5a34d2b144a435256eb34#97c2cd764bec5d1f32b5a34d2b144a435256eb34"
+source = "git+https://github.com/synra-rs/synra-core.git?rev=e22d4052781a255e07caf46cd4c63f1d7c73e5f7#e22d4052781a255e07caf46cd4c63f1d7c73e5f7"
 dependencies = [
  "serde_json",
  "wit-bindgen",
@@ -204,7 +204,7 @@ dependencies = [
 
 [[package]]
 name = "synra-plugin-touchpad"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "serde",
  "serde_json",
