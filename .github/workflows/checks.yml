@@ -22,41 +22,37 @@ jobs:
         with:
           path: plugin
           persist-credentials: false
-      - name: Read the reviewed SDK revision from Cargo.toml
-        id: core
-        shell: python
-        run: |
-          import os, re, tomllib
-          with open("Cargo.toml", "rb") as manifest:
-              sdk = tomllib.load(manifest)["dependencies"]["synra-plugin-sdk"]
-          if sdk["git"] != "https://github.com/synra-rs/synra-core.git" or not re.fullmatch("[a-f0-9]{40}", sdk["rev"]):
-              raise SystemExit("Expected a pinned Synra SDK")
-          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              print("revision=" + sdk["rev"], file=output)
-      - uses: actions/checkout@v4
-        with:
-          repository: synra-rs/synra-core
-          ref: ${{ steps.core.outputs.revision }}
-          path: synra-core
-          persist-credentials: false
       - name: Install pinned Rust toolchain
         run: rustup toolchain install --no-self-update
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: plugin -> target
-      - name: Check SDK and CLI revision alignment
+      - name: Check locked SDK source and select matching CLI
+        id: sdk
         run: |
-          sdk_source=$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[].dependencies[] | select(.name == "synra-plugin-sdk") | .source')
-          cli_revision=$(git -C ../synra-core rev-parse HEAD)
-          test "$sdk_source" = "git+https://github.com/synra-rs/synra-core.git?rev=$cli_revision"
+          version=$(cargo metadata --locked --format-version 1 | jq -er '
+            [.packages[] | select(.name == "synra-plugin-sdk")]
+            | select(length == 1 and .[0].source == "registry+https://github.com/rust-lang/crates.io-index")
+            | .[0].version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Check source line limit
-        run: cargo run --manifest-path ../synra-core/Cargo.toml --locked -q -p guards -- --lines-only
+        shell: python
+        run: |
+          from pathlib import Path
+          import subprocess
+          files = subprocess.check_output(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], text=True).split("\0")
+          extensions = "rs wit kt kts java swift ps1 bat sh nsi nsh ts mts tsx js mjs vue css xml".split()
+          for name in filter(None, files):
+              path = Path(name)
+              if path.suffix.removeprefix(".") in extensions:
+                  if path.is_symlink() or len(path.read_text(encoding="utf8").splitlines()) > 300:
+                      raise SystemExit(f"Expected a regular source file of at most 300 lines: {name}")
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
       - name: Install matching author CLI
-        run: cargo install --path ../synra-core/tools/synra-plugin-cli --locked
+        run: cargo install --locked synra-plugin-cli --version "=${{ steps.sdk.outputs.version }}"
       - name: Build and verify actual Wasm component
         run: |
           synra-plugin build

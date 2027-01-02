@@ -1,6 +1,6 @@
 # Developing Touchpad
 
-Use the toolchain in `rust-toolchain.toml` and the same SDK and CLI revision as CI.
+Use the toolchain in `rust-toolchain.toml` and the same SDK and CLI release as CI.
 The native component supplies both the page and gesture recognizer. Synra renders
 all controls, owns the input session and checks permission on each endpoint.
 
@@ -9,7 +9,7 @@ cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
-cargo install synra-plugin-cli --git https://github.com/synra-rs/synra-core.git --rev e22d4052781a255e07caf46cd4c63f1d7c73e5f7 --locked
+cargo install synra-plugin-cli --version '=0.3.1' --locked
 synra-plugin build
 synra-plugin verify --dir dist
 synra-plugin pack --dir dist --out dist/touchpad.synra
